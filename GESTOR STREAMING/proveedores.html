@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#14234a">
+  <title>KenStore Pro — Proveedores</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="KenStore Pro">
+  <link rel="apple-touch-icon" href="img/logo.png">
+  <link rel="icon" type="image/png" href="img/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/auth.js"></script>
+  <script src="js/core.js" defer></script>
+  <script src="js/pages/proveedores.js" defer></script>
+</head>
+<body data-page="Proveedores">
+  <aside><h2><img src="img/logo.png" class="brand-icon" alt=""><span class="brand-label">KenStore <span>Pro</span></span></h2><div class="header-utilities"><time id="headerClock" class="header-clock" aria-label="Fecha y hora local"><span class="header-clock-date"></span><span class="header-clock-time"></span></time><button type="button" id="headerPrivacy" class="header-privacy" data-action="togglePrivacy" aria-pressed="false" aria-label="Ocultar datos" title="Ocultar datos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path class="privacy-slash" d="m4 4 16 16"/></svg></button></div><button type="button" id="mobileMenu" class="mobile-menu-toggle" data-action="mobileMenu" aria-controls="nav" aria-expanded="false" aria-label="Abrir menú"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button><nav id="nav" aria-label="Navegación principal"><div class="drawer-heading"><div class="drawer-brand"><img src="img/logo.png" class="brand-icon" alt=""><span class="brand-label">KenStore <span>Pro</span></span></div><button type="button" class="drawer-close" data-action="closeMobileMenu" aria-label="Cerrar menú">×</button></div><div class="nav-items" id="navItems"></div></nav><div class="drawer-backdrop" data-action="closeMobileMenu" aria-hidden="true"></div></aside>
+  <nav id="mobileDock" class="mobile-dock" aria-label="Accesos rápidos"></nav><main id="main"></main><dialog id="modal"></dialog><div id="toast" hidden role="status"></div>
+</body>
+</html>

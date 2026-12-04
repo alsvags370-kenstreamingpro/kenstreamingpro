@@ -1,0 +1,16 @@
+{
+  "name": "KenStore Pro",
+  "short_name": "KenStore",
+  "description": "Gestor de membresías, clientes, stock, servicios y pagos.",
+  "start_url": "dashboard.html",
+  "display": "standalone",
+  "background_color": "#14234a",
+  "theme_color": "#14234a",
+  "icons": [
+    {
+      "src": "img/logo.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>KenStore Pro — Inicio</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #0f1b35;
+      color: #eef3ff;
+      font: 15px/1.5 "Inter", system-ui, -apple-system, sans-serif;
+    }
+    .box {
+      width: min(520px, 100%);
+      background: #142241;
+      border: 1px solid #263a66;
+      border-radius: 18px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      display: grid;
+      gap: 16px;
+    }
+    h1 { margin: 0; font-size: 24px; }
+    p { margin: 0; color: #9eb0d1; font-size: 14px; }
+    .links { display: grid; gap: 12px; margin-top: 4px; }
+    a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 18px;
+      border-radius: 12px;
+      text-decoration: none;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(90deg, #2557d6, #3b6df0);
+      transition: filter 0.15s ease;
+    }
+    a.secondary {
+      background: #1b2d56;
+      border: 1px solid #2d4478;
+    }
+    a:hover { filter: brightness(1.08); }
+    small { font-weight: 500; color: #cbd5e1; display: block; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>KenStore Pro</h1>
+    <p>Elige qué módulo deseas abrir:</p>
+    <div class="links">
+      <a href="PANEL%20ADM/Paneladmin.html">
+        <span>Panel Admin (Licencias y Demos)<small>Crear cuentas, planes Diario/Semanal/Mensual y Demos</small></span>
+        <span>→</span>
+      </a>
+      <a class="secondary" href="GESTOR%20STREAMING/login.html">
+        <span>Gestor Streaming (Login / Acceso)<small>Dashboard, Clientes, Stock, Servicios, Proveedores</small></span>
+        <span>→</span>
+      </a>
+    </div>
+  </div>
+</body>
+</html>
