@@ -59,8 +59,6 @@ const DEFAULT_SETTINGS = {
   warningHours: 24,
   theme: 'light',
   privacy: false,
-  supabaseUrl: '',
-  supabaseKey: '',
   templates: { ...DEFAULT_TEMPLATES }
 };
 
@@ -78,6 +76,9 @@ function loadState() {
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw);
     const storedSettings = parsed.settings || {};
+    const safeSettings = { ...storedSettings };
+    delete safeSettings.supabaseUrl;
+    delete safeSettings.supabaseKey;
     const migratedPrices = !storedSettings.settingsVersion || storedSettings.settingsVersion < 2
       ? {
           settingsVersion: 2,
@@ -92,7 +93,7 @@ function loadState() {
       payments: Array.isArray(parsed.payments) ? parsed.payments : [],
       settings: {
         ...DEFAULT_SETTINGS,
-        ...storedSettings,
+        ...safeSettings,
         ...migratedPrices,
         templates: { ...DEFAULT_TEMPLATES, ...(storedSettings.templates || {}) }
       }
@@ -116,6 +117,7 @@ function saveState(refresh = true) {
   } catch {
     notify('No se pudo guardar en localStorage.');
   }
+  window.kenCloud?.save();
   if (refresh) render();
 }
 
@@ -642,21 +644,6 @@ function renderPaymentsPage() {
 
 function renderSettingsPage() {
   const s = state.settings;
-  const sqlSnippet = `create table if not exists licenses (
-  id uuid primary key default gen_random_uuid(),
-  name text not null,
-  whatsapp text,
-  email text unique not null,
-  password_hash text not null,
-  plan text not null check (plan in ('demo','diario','semanal','mensual','permanente','personalizado')),
-  price numeric default 0,
-  devices int default 1,
-  suspended boolean default false,
-  notes text,
-  created_at timestamptz default now(),
-  expires_at timestamptz
-);`;
-
   return `
     <div class="page-header">
       <div>
@@ -735,20 +722,9 @@ function renderSettingsPage() {
       <details class="card settings-card">
         <summary>Conexión en la Nube (Supabase)</summary>
         <div class="settings-body">
-          <p style="margin:0;color:var(--muted);font-size:12.5px">Actualmente tus datos se guardan en <strong>este navegador</strong>. Para validar cuentas desde otros dispositivos, conecta Supabase.</p>
-          <label class="field">Supabase Project URL
-            <input type="url" name="supabaseUrl" value="${esc(s.supabaseUrl)}" placeholder="https://xxxxx.supabase.co">
-          </label>
-          <label class="field">Supabase Anon Key
-            <input type="password" name="supabaseKey" value="${esc(s.supabaseKey)}" placeholder="eyJhbGciOi...">
-          </label>
-          <label class="field">SQL sugerido (tabla <code>licenses</code>)
-            <pre class="code-box">${esc(sqlSnippet)}</pre>
-          </label>
-          <div class="toolbar-row">
-            <button type="button" data-action="copy" data-value="${esc(sqlSnippet)}">📋 Copiar SQL</button>
-            <button type="submit" class="primary">Guardar credenciales</button>
-          </div>
+          <p style="margin:0;color:var(--muted);font-size:12.5px">La copia de este panel se guarda en una fila privada de Supabase, protegida por tu usuario. El botón de estado en la esquina inferior abre el inicio de sesión.</p>
+          <p style="margin:8px 0;color:var(--muted);font-size:12.5px">Antes de usarla, ejecuta <code>supabase-setup.sql</code> una vez en el SQL Editor del proyecto.</p>
+          <button type="button" class="primary" onclick="window.kenCloud?.openAuthDialog()">Conectar usuario de Supabase</button>
         </div>
       </details>
 
@@ -1312,8 +1288,6 @@ document.addEventListener('submit', (ev) => {
     mensualPrice: Math.max(0, Number(f.mensualPrice) || 0),
     permanentePrice: Math.max(0, Number(f.permanentePrice) || 0),
     warningHours: Math.max(1, Number(f.warningHours) || 24),
-    supabaseUrl: f.supabaseUrl.trim(),
-    supabaseKey: f.supabaseKey.trim(),
     templates: {
       welcome: f.tplWelcome.trim(),
       reminder: f.tplReminder.trim(),
@@ -1328,4 +1302,14 @@ document.addEventListener('DOMContentLoaded', () => {
   render();
   updateClockAndCountdowns();
   setInterval(updateClockAndCountdowns, 1000);
+  window.kenCloud?.bind({
+    namespace: 'admin',
+    getLocal: () => state,
+    setLocal: (value) => {
+      if (!value || typeof value !== 'object') return;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+      state = loadState();
+      render();
+    }
+  });
 });

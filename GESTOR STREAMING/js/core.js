@@ -382,7 +382,7 @@ const free=()=>db.accounts.flatMap(a=>a.slots.filter(s=>slotInStock(a,s)).map(s=
 const settled=v=>db.receipts.filter(r=>r.sale===v.id).reduce((n,r)=>n+r.amount,0);
 const due=v=>Math.max(0,Math.round((v.price-settled(v))*100)/100);
 function notify(msg){clearTimeout(toastTimer);$('#toast').textContent=msg;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,3600)}
-function save(){if(window.kenAuth?.isLocked)return;try{localStorage.setItem(storageKey,JSON.stringify(db))}catch{notify('El navegador no pudo guardar los datos. Los cambios quedan en esta sesión.');render();return}render()}
+function save(){if(window.kenAuth?.isLocked)return;try{localStorage.setItem(storageKey,JSON.stringify(db))}catch{notify('El navegador no pudo guardar los datos. Los cambios quedan en esta sesión.');render();return}window.kenCloud?.save();render()}
 const btn=(label,action,id='',extra='',style='')=>'<button type="button" class="'+style+'" data-action="'+action+'" data-id="'+e(id)+'" data-extra="'+e(extra)+'">'+e(label)+'</button>';
 const heading=(title,sub,action='')=>'<header><div><h1>'+title+'</h1><p>'+sub+'</p></div>'+action+'</header>';
 const grid=items=>items.length?'<div class="grid">'+items.join('')+'</div>':'<div class="empty">No hay registros para mostrar.</div>';
@@ -2160,6 +2160,23 @@ document.addEventListener('DOMContentLoaded',()=>{
   const m=$('#main');if(m)m.innerHTML='';
   return;
  }
+ window.kenCloud?.bind({
+  namespace:'manager',
+  getLocal:()=>({database:db,preferences}),
+  setLocal:value=>{
+   if(!value||typeof value!=='object'||!value.database||typeof value.database!=='object')return;
+   const remoteDb=value.database;
+   for(const key of Object.keys(emptyDatabase()))if(!Array.isArray(remoteDb[key]))remoteDb[key]=[];
+   db=sanitizeDatabase(remoteDb);
+   try{localStorage.setItem(storageKey,JSON.stringify(db))}catch{}
+   if(value.preferences&&typeof value.preferences==='object'){
+    try{localStorage.setItem(settingsKey,JSON.stringify(value.preferences))}catch{}
+    preferences=readPreferences();
+    currency=preferences.currency;
+   }
+   render();
+  }
+ });
  updateHeaderClock();
  setInterval(()=>{
   if(window.kenAuth?.isLocked)return;
