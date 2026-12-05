@@ -99,11 +99,12 @@
       openAuthDialog();
       return;
     }
-    if (user.app_metadata?.kenstore_owner_id) {
+    const { data: isAdmin, error: adminCheckError } = await client.rpc('is_kenstore_admin');
+    if (adminCheckError || isAdmin !== true || user.app_metadata?.kenstore_owner_id) {
       await client.auth.signOut();
       setStatus('Acceso reservado al administrador');
       openAuthDialog();
-      showMessage(document.getElementById('ken-cloud-dialog'), 'Esta cuenta es de Gestor Streaming. Ingresa con el correo del administrador.', true);
+      showMessage(document.getElementById('ken-cloud-dialog'), 'Esta cuenta no está autorizada para el Panel Admin.', true);
       return;
     }
     setStatus('Supabase: sincronizando…');
