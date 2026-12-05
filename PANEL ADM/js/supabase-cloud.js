@@ -210,3 +210,24 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureUi, { once: true });
   else ensureUi();
 })();
+
+
+window.kenCloud.changePassword = async function (currentPassword, newPassword) {
+  const client = window.kenCloud?.client;
+  if (!client) throw new Error('No está disponible la conexión segura con Supabase.');
+  const { data: { user }, error: userError } = await client.auth.getUser();
+  if (userError) throw userError;
+  if (!user?.email) throw new Error('Inicia sesión como administrador para cambiar la contraseña.');
+
+  const { data: isAdmin, error: adminError } = await client.rpc('is_kenstore_admin');
+  if (adminError) throw adminError;
+  if (isAdmin !== true || user.app_metadata?.kenstore_owner_id) {
+    throw new Error('Esta cuenta no está autorizada para el Panel Admin.');
+  }
+
+  const { error: reauthError } = await client.auth.signInWithPassword({ email: user.email, password: currentPassword });
+  if (reauthError) throw new Error('La contraseña actual no es correcta.');
+
+  const { error: updateError } = await client.auth.updateUser({ password: newPassword });
+  if (updateError) throw updateError;
+};
