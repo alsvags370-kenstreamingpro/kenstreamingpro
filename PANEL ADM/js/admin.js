@@ -735,6 +735,24 @@ function renderSettingsPage() {
       </details>
 
       <details class="card settings-card">
+        <summary>Seguridad de la cuenta</summary>
+        <div class="settings-body">
+          <p style="margin:0;color:var(--muted);font-size:12.5px">Actualiza la contraseña de tu cuenta administradora de Supabase. Se verificará tu contraseña actual y la nueva no se guardará en este dispositivo.</p>
+          <label class="field">Contraseña actual
+            <input type="password" id="adminCurrentPassword" autocomplete="current-password">
+          </label>
+          <label class="field">Nueva contraseña
+            <input type="password" id="adminNewPassword" autocomplete="new-password" minlength="8">
+          </label>
+          <label class="field">Confirmar nueva contraseña
+            <input type="password" id="adminConfirmPassword" autocomplete="new-password" minlength="8">
+          </label>
+          <p id="passwordChangeMessage" role="status" aria-live="polite" hidden></p>
+          <button type="button" class="primary" data-action="changePassword">Cambiar contraseña</button>
+        </div>
+      </details>
+
+      <details class="card settings-card">
         <summary>Zona de datos y respaldos</summary>
         <div class="settings-body">
           <p style="margin:0;color:var(--muted);font-size:12.5px">Exporta respaldos periódicos antes de limpiar el navegador.</p>
@@ -1259,8 +1277,60 @@ document.addEventListener('click', (ev) => {
         notify('Todos los datos fueron borrados.');
       }
       break;
+    case 'changePassword':
+      changeAdminPassword(target);
+      break;
+
   }
 });
+
+async function changeAdminPassword(button) {
+  const current = $('#adminCurrentPassword');
+  const next = $('#adminNewPassword');
+  const confirmNext = $('#adminConfirmPassword');
+  const message = $('#passwordChangeMessage');
+  if (!current || !next || !confirmNext || !message) return;
+
+  const show = (text, isError = false) => {
+    message.hidden = false;
+    message.textContent = text;
+    message.style.color = isError ? '#b42318' : 'var(--muted)';
+  };
+  if (!current.value) {
+    show('Escribe tu contraseña actual para confirmar el cambio.', true);
+    current.focus();
+    return;
+  }
+  if (next.value.length < 8) {
+    show('La nueva contraseña debe tener al menos 8 caracteres.', true);
+    next.focus();
+    return;
+  }
+  if (next.value !== confirmNext.value) {
+    show('La confirmación no coincide con la nueva contraseña.', true);
+    confirmNext.focus();
+    return;
+  }
+
+  button.disabled = true;
+  show('Verificando y actualizando contraseña…');
+  try {
+    if (!window.kenCloud?.changePassword) throw new Error('No está disponible la conexión segura con Supabase.');
+    await window.kenCloud.changePassword(current.value, next.value);
+    current.value = '';
+    next.value = '';
+    confirmNext.value = '';
+    show('Contraseña actualizada correctamente.');
+  } catch (error) {
+    console.error('No se pudo cambiar la contraseña:', error);
+    const knownMessage = error?.message;
+    show(knownMessage && /actual|autorizada|inicia sesión/i.test(knownMessage)
+      ? knownMessage
+      : 'No se pudo cambiar la contraseña. Revisa tu contraseña actual e inténtalo de nuevo.', true);
+  } finally {
+    button.disabled = false;
+  }
+}
 
 document.addEventListener('input', (ev) => {
   if (ev.target.id === 'accountsSearch') {
