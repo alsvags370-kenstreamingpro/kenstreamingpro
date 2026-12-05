@@ -90,7 +90,7 @@
   }
 
   function passwordRecoveryRedirect() {
-    return new URL(window.location.pathname, window.location.origin).toString();
+    return 'https://kenstreamingpro.vercel.app/PANEL%20ADM/Paneladmin.html';
   }
 
   async function sendAdminPasswordRecovery() {
