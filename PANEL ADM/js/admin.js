@@ -46,7 +46,7 @@ Escríbenos para renovarlo (Diario, Semanal o Mensual) y reactivar tu cuenta al 
 
 const DEFAULT_SETTINGS = {
   settingsVersion: 2,
-  brand: 'KenStore Pro',
+  brand: 'StreamDesk',
   accessUrl: 'https://tu-dominio.com/dashboard.html',
   adminWhatsapp: '+51922055086',
   countryCode: '+51',
@@ -1073,7 +1073,7 @@ function exportBackup() {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `kenstore-panel-adm-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `streamdesk-panel-admin-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   notify('Respaldo descargado.');
@@ -1285,7 +1285,7 @@ document.addEventListener('submit', (ev) => {
   state.settings = {
     ...state.settings,
     settingsVersion: 2,
-    brand: f.brand.trim() || 'KenStore Pro',
+    brand: f.brand.trim() || 'StreamDesk',
     accessUrl: f.accessUrl.trim(),
     adminWhatsapp: normalizePhone(f.adminWhatsapp) || f.adminWhatsapp.trim() || '+51922055086',
     countryCode: f.countryCode.trim() || '+51',

@@ -54,8 +54,8 @@
       dialog.className = 'admin-auth-dialog';
       dialog.innerHTML = `
         <div class="admin-auth-brand">
-          <img src="img/logo.png" alt="KenStore Pro">
-          <span>KenStore Pro <small>Panel Admin</small></span>
+          <img src="img/logo.png" alt="StreamDesk">
+          <span>StreamDesk <small>Panel Admin</small></span>
         </div>
         <h1>Iniciar sesión</h1>
         <p class="admin-auth-description">Ingresa con el correo y la contraseña autorizados para administrar este panel.</p>
