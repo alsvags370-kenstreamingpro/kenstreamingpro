@@ -16,7 +16,7 @@
   let binding = null;
   let syncPromise = null;
   let saveTimer = 0;
-  let statusText = 'Conecta Supabase para guardar';
+  let statusText = 'Inicia sesión como administrador';
   let busy = false;
 
   function ensureUi() {
@@ -27,7 +27,7 @@
     button.type = 'button';
     button.textContent = statusText;
     button.setAttribute('aria-label', 'Estado de sincronización con Supabase');
-    button.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9998;border:1px solid #94a3b8;border-radius:999px;padding:9px 13px;background:#fff;color:#172033;font:600 12px system-ui;box-shadow:0 3px 14px #0002;cursor:pointer';
+    button.className = 'ken-cloud-status';
     button.addEventListener('click', openAuthDialog);
     document.body.appendChild(button);
     return button;
@@ -51,50 +51,41 @@
     if (!dialog) {
       dialog = document.createElement('dialog');
       dialog.id = 'ken-cloud-dialog';
-      dialog.style.cssText = 'border:0;border-radius:16px;padding:22px;max-width:420px;width:calc(100% - 32px);box-shadow:0 20px 70px #0004;font:14px system-ui;color:#172033';
+      dialog.className = 'admin-auth-dialog';
       dialog.innerHTML = `
+        <div class="admin-auth-brand">
+          <img src="img/logo.png" alt="KenStore Pro">
+          <span>KenStore Pro <small>Panel Admin</small></span>
+        </div>
+        <h1>Iniciar sesión</h1>
+        <p class="admin-auth-description">Ingresa con el correo y la contraseña autorizados para administrar este panel.</p>
         <form data-cloud-form>
-          <h2 style="margin:0 0 8px">Sincronización privada</h2>
-          <p style="margin:0 0 14px;color:#475569">Inicia sesión o crea tu usuario de Supabase. La sincronización queda protegida por tu usuario.</p>
-          <label style="display:block;margin:10px 0">Correo<input name="email" type="email" autocomplete="username" required style="display:block;width:100%;padding:10px;margin-top:5px;box-sizing:border-box"></label>
-          <label style="display:block;margin:10px 0">Contraseña<input name="password" type="password" autocomplete="current-password" minlength="8" required style="display:block;width:100%;padding:10px;margin-top:5px;box-sizing:border-box"></label>
-          <p data-cloud-message role="status" style="min-height:20px"></p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
-            <button type="button" data-cloud-close>Cancelar</button>
-            <button type="button" data-cloud-signup>Crear usuario</button>
-            <button type="submit">Iniciar sesión</button>
-          </div>
+          <label for="admin-auth-email">Correo electrónico</label>
+          <input id="admin-auth-email" name="email" type="email" autocomplete="username" placeholder="admin@ejemplo.com" required>
+          <label for="admin-auth-password">Contraseña</label>
+          <input id="admin-auth-password" name="password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required>
+          <p data-cloud-message role="status" aria-live="polite"></p>
+          <button class="admin-auth-submit" type="submit">Entrar al panel</button>
         </form>`;
       document.body.appendChild(dialog);
       const form = dialog.querySelector('[data-cloud-form]');
-      dialog.querySelector('[data-cloud-close]').addEventListener('click', () => dialog.close());
-      dialog.querySelector('[data-cloud-signup]').addEventListener('click', async () => {
-        const email = form.elements.email.value.trim();
-        const password = form.elements.password.value;
-        if (!email || password.length < 8) return showMessage(dialog, 'Escribe un correo y una contraseña de al menos 8 caracteres.', true);
-        busy = true;
-        try {
-          const { error } = await client.auth.signUp({ email, password });
-          if (error) throw error;
-          showMessage(dialog, 'Revisa tu correo para confirmar el usuario y luego inicia sesión.');
-        } catch (error) {
-          showMessage(dialog, error.message || 'No se pudo crear el usuario.', true);
-        } finally { busy = false; }
-      });
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (busy) return;
         busy = true;
+        showMessage(dialog, 'Verificando acceso…');
+        const submit = form.querySelector('[type="submit"]');
+        submit.disabled = true;
         try {
           const { error } = await client.auth.signInWithPassword({ email: form.elements.email.value.trim(), password: form.elements.password.value });
           if (error) throw error;
           dialog.close();
         } catch (error) {
-          showMessage(dialog, error.message || 'No se pudo iniciar sesión.', true);
-        } finally { busy = false; }
+          showMessage(dialog, 'No se pudo iniciar sesión. Revisa el correo y la contraseña.', true);
+        } finally { busy = false; submit.disabled = false; }
       });
     }
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
   }
 
   async function syncFromCloud() {
@@ -105,6 +96,14 @@
     if (authError) throw authError;
     if (!user) {
       setStatus('Supabase: inicia sesión para guardar');
+      openAuthDialog();
+      return;
+    }
+    if (user.app_metadata?.kenstore_owner_id) {
+      await client.auth.signOut();
+      setStatus('Acceso reservado al administrador');
+      openAuthDialog();
+      showMessage(document.getElementById('ken-cloud-dialog'), 'Esta cuenta es de Gestor Streaming. Ingresa con el correo del administrador.', true);
       return;
     }
     setStatus('Supabase: sincronizando…');
@@ -188,6 +187,7 @@
     if (!binding) return;
     if (event === 'SIGNED_OUT' || !session?.user) {
       setStatus('Supabase: iniciar sesión');
+      setTimeout(openAuthDialog, 0);
       return;
     }
     if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
