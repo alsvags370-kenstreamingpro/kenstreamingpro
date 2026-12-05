@@ -3,7 +3,6 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <base href="/GESTOR%20STREAMING/">
   <meta name="theme-color" content="#0d172e">
   <title>StreamDesk — Iniciar sesión</title>
   <link rel="icon" type="image/png" href="img/logo.png">
@@ -49,7 +48,7 @@
     'use strict';
     (function () {
       const params = new URLSearchParams(location.search);
-      const nextUrl = new URL(params.get('next') || 'dashboard.html', document.baseURI).href;
+      const nextUrl = params.get('next') || 'dashboard.html';
       const reason = params.get('reason');
       const banner = document.getElementById('statusBanner');
       const form = document.getElementById('loginForm');
