@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/accesos",
+      "destination": "/GESTOR%20STREAMING/login.html"
+    }
+  ]
+}
