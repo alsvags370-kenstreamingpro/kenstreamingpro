@@ -720,7 +720,7 @@ async function readBackup(raw,password){
  }catch{throw Error('La contraseña es incorrecta o el archivo de respaldo está dañado.')}
  return validateBackup(snapshot);
 }
-async function buildKenStoreExcel(){
+async function buildStreamDeskExcel(){
  const xmlHeader='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
  const spreadsheet='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
  const relationships='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -810,7 +810,7 @@ async function buildKenStoreExcel(){
  const serviceNames=[...new Set([...source.platforms,...(source.hiddenPlatforms||[]),...source.accounts.map(item=>item.service)])]
   .filter(name=>typeof name==='string'&&name.trim()).sort((a,b)=>a.localeCompare(b,'es'));
  const summary=addSheet('Resumen',[32,12,12,13,16,16,16,16,16,13,13,13,13,13,13,13,13]);
- banner(summary,'KenStore Pro | Resumen','Exportado '+stamp+' · Los importes se agrupan por moneda. La pestaña Datos de recuperación conserva la copia íntegra.', 'I');
+ banner(summary,'StreamDesk | Resumen','Exportado '+stamp+' · Los importes se agrupan por moneda. La pestaña Datos de recuperación conserva la copia íntegra.', 'I');
  row(summary,4,['Moneda',selected,'Mes',styled(monthStart,7)]);
  const platformsData=serviceNames.map(name=>{
   const owned=source.accounts.filter(a=>a.service===name);
@@ -921,7 +921,7 @@ async function buildKenStoreExcel(){
  }
  function dataSheet(name,title,headers,values,widths){
   const sheet=addSheet(name,widths);
-  banner(sheet,title,'KenStore Pro · Exportado '+stamp,col(headers.length-1));
+  banner(sheet,title,'StreamDesk · Exportado '+stamp,col(headers.length-1));
   table(sheet,4,headers,values);
   return sheet;
  }
@@ -1087,10 +1087,10 @@ async function buildKenStoreExcel(){
  put('[Content_Types].xml',xmlHeader+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
   '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+
   '<Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>'+types.join('')+'</Types>');
- return zipKenStoreParts(parts,encoder);
+ return zipStreamDeskParts(parts,encoder);
 }
 
-async function zipKenStoreParts(parts,encoder){
+async function zipStreamDeskParts(parts,encoder){
  const crcTable=new Uint32Array(256);
  for(let i=0;i<256;i++){
   let value=i;
@@ -1130,17 +1130,17 @@ async function zipKenStoreParts(parts,encoder){
  return new Blob([...chunks,...directory,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
 
-async function exportKenStoreExcel(button){
+async function exportStreamDeskExcel(button){
  if(button.disabled)return;
  button.disabled=true;
  button.textContent='Preparando Excel…';
  try{
-  const file=await buildKenStoreExcel();
+  const file=await buildStreamDeskExcel();
   const anchor=document.createElement('a');
   const url=URL.createObjectURL(file);
   try{
    anchor.href=url;
-   anchor.download='KenStore-Pro-'+dateLocal(Date.now())+'.xlsx';
+   anchor.download='StreamDesk-'+dateLocal(Date.now())+'.xlsx';
    document.body.append(anchor);
    anchor.click();
   }finally{anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -1237,7 +1237,7 @@ function resetDataDialog(){
   });
 }
 function backupMenu(){
- show('Respaldo y Excel','<p class="wide">Exporta un respaldo cifrado para trasladar o restaurar tus datos en KenStore Pro.</p>'+
+ show('Respaldo y Excel','<p class="wide">Exporta un respaldo cifrado para trasladar o restaurar tus datos en StreamDesk.</p>'+
   '<p class="wide">Descarga el Excel para trabajar con tus datos fuera del panel. Incluye credenciales y datos de pago sin cifrar. Guárdalo en un lugar privado.</p>',null,null,
   btn('Exportar respaldo','exportBackup','','','primary')+btn('Restaurar respaldo','restoreBackup')+
   btn('Descargar Excel','exportExcel'),false);
@@ -1974,7 +1974,7 @@ document.addEventListener('click',ev=>{
  case 'loadDemo':if(confirm('¿Cargar datos de ejemplo? Se reemplazará lo que tengas ahora en el panel.')){db=demoDatabase();save();notify('Datos de ejemplo cargados.')}break;
  case 'exportBackup':exportBackupDialog();break;
  case 'restoreBackup':restoreBackupDialog();break;
- case 'exportExcel':exportKenStoreExcel(b);break;
+ case 'exportExcel':exportStreamDeskExcel(b);break;
  case 'testWhatsAppTemplate':{
   const template=b.closest('.settings-template');
   const preview=template.querySelector('[data-template-preview]');
