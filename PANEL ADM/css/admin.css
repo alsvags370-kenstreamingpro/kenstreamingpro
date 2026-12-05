@@ -874,6 +874,132 @@ dialog::backdrop {
   backdrop-filter: blur(3px);
 }
 
+/* Admin sign-in */
+#ken-cloud-dialog.admin-auth-dialog {
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 32px;
+  border-color: var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+#ken-cloud-dialog.admin-auth-dialog::backdrop {
+  background: rgba(7, 17, 39, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.admin-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 30px;
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.admin-auth-brand img {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  object-fit: contain;
+}
+
+.admin-auth-brand small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#ken-cloud-dialog h1 {
+  margin: 0 0 7px;
+  color: var(--ink);
+  font-size: 25px;
+  letter-spacing: -0.04em;
+}
+
+.admin-auth-description {
+  margin: 0 0 24px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+#ken-cloud-dialog [data-cloud-form] label {
+  display: block;
+  margin: 16px 0 7px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+#ken-cloud-dialog [data-cloud-form] input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  outline: none;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font: inherit;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+#ken-cloud-dialog [data-cloud-form] input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+#ken-cloud-dialog [data-cloud-message] {
+  min-height: 21px;
+  margin: 13px 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-auth-submit {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  transition: filter 150ms ease, transform 150ms ease;
+}
+
+.admin-auth-submit:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.admin-auth-submit:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.ken-cloud-status {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 9998;
+  padding: 9px 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 12px system-ui;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
 dialog header {
   display: flex;
   align-items: center;
