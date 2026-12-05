@@ -92,6 +92,13 @@
     if (!binding) return;
     if (syncPromise) return syncPromise;
     syncPromise = (async () => {
+    const { data: { session }, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!session?.user) {
+      setStatus('Supabase: inicia sesión para guardar');
+      openAuthDialog();
+      return;
+    }
     const { data: { user }, error: authError } = await client.auth.getUser();
     if (authError) throw authError;
     if (!user) {
