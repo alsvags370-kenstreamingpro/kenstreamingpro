@@ -10,6 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="css/login.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-cloud.js"></script>
   <script src="js/auth.js"></script>
 </head>
 <body>
@@ -78,19 +80,22 @@
         togglePass.textContent = show ? '🙈' : '👁️';
       });
 
-      form.addEventListener('submit', (ev) => {
+      form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         banner.hidden = true;
         const email = document.getElementById('emailInput').value;
         const password = passInput.value;
-        const res = window.kenAuth.loginWithCredentials(email, password);
+        const res = await window.kenAuth.loginWithCredentials(email, password);
 
         if (res.ok) {
           location.replace(nextUrl);
           return;
         }
 
-        showBanner('bad', '<span>Correo o contraseña incorrectos. Verifica los datos ingresados.</span>');
+        const message = res.reason === 'license-unavailable'
+          ? 'No se pudo validar tu cuenta en este momento. Inténtalo de nuevo.'
+          : 'Correo o contraseña incorrectos. Verifica los datos ingresados.';
+        showBanner('bad', '<span>' + message + '</span>');
       });
     })();
   </script>

@@ -24,42 +24,29 @@
   }
 
   function readAdmState() {
-    try {
-      const raw = localStorage.getItem(ADM_STORAGE_KEY);
-      if (!raw) return { accounts: [], settings: {} };
-      const parsed = JSON.parse(raw);
-      return {
-        accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
-        settings: parsed.settings || {}
-      };
-    } catch {
-      return { accounts: [], settings: {} };
-    }
+    return { accounts: [], settings: {} };
   }
 
   function readSession() {
     try {
-      const raw = localStorage.getItem(SESSION_KEY);
+      const raw = sessionStorage.getItem(SESSION_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
   }
 
-  function saveSession(acc) {
+  function saveSession(acc, authUserId) {
     const payload = {
       accountId: acc.id,
-      email: acc.email,
-      name: acc.name,
-      plan: acc.plan,
-      loginAt: Date.now()
+      authUserId,
     };
-    localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(payload));
   }
 
   function clearSession() {
     try {
-      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
     } catch {}
   }
 
@@ -72,15 +59,6 @@
     }
     const qs = params.toString();
     location.replace('login.html' + (qs ? '?' + qs : ''));
-  }
-
-  function findAccount(accounts, session) {
-    if (!session) return null;
-    return (
-      accounts.find((a) => a.id === session.accountId) ||
-      accounts.find((a) => String(a.email || '').toLowerCase() === String(session.email || '').toLowerCase()) ||
-      null
-    );
   }
 
   function evaluateAccount(acc) {
@@ -109,16 +87,32 @@
   let _locked = false;
   let _lockReason = '';
   let _admSettings = {};
+  const cachedSession = readSession();
+  if (cachedSession?.authUserId && cachedSession.accountId) activeAccount = { id: String(cachedSession.accountId) };
+
+  function accountFromLicense(row, user) {
+    return {
+      id: String(row.account_id),
+      authUserId: user.id,
+      email: row.email,
+      name: row.name,
+      whatsapp: row.whatsapp,
+      plan: row.plan,
+      expiresAt: row.expires_at == null ? null : Number(row.expires_at),
+      suspended: row.suspended === true,
+      settings: row.settings || {}
+    };
+  }
 
   function validateSession(redirectOnFail = true) {
     const session = readSession();
-    if (!session) {
+    if (!session?.authUserId) {
       if (redirectOnFail) redirectToLogin('');
       return null;
     }
-    const adm = readAdmState();
-    _admSettings = adm.settings || {};
-    const acc = findAccount(adm.accounts, session);
+    const acc = activeAccount;
+    if (!acc?.plan) return acc;
+    _admSettings = acc.settings || {};
     const status = evaluateAccount(acc);
 
     if (status === 'deleted') {
@@ -141,16 +135,24 @@
     return acc;
   }
 
-  function loginWithCredentials(email, password) {
+  async function loginWithCredentials(email, password) {
+    const client = window.kenCloud?.client;
+    if (!client) return { ok: false, reason: 'cloud-unavailable' };
     const normEmail = String(email || '').trim().toLowerCase();
-    const rawPass = String(password || '');
-    const adm = readAdmState();
-    const acc = adm.accounts.find((a) => String(a.email || '').trim().toLowerCase() === normEmail);
-    if (!acc || acc.password !== rawPass) {
-      return { ok: false, reason: 'invalid', hasAccounts: adm.accounts.length > 0 };
+    const { data: authData, error: authError } = await client.auth.signInWithPassword({ email: normEmail, password: String(password || '') });
+    if (authError || !authData.user) return { ok: false, reason: 'invalid' };
+    const { data: row, error: licenseError } = await client.from('kenstore_licenses').select('*').eq('user_id', authData.user.id).maybeSingle();
+    if (licenseError || !row) {
+      await client.auth.signOut();
+      return { ok: false, reason: licenseError ? 'license-unavailable' : 'deleted' };
     }
+    const acc = accountFromLicense(row, authData.user);
     const status = evaluateAccount(acc);
-    saveSession(acc);
+    saveSession(acc, authData.user.id);
+    activeAccount = acc;
+    _admSettings = acc.settings || {};
+    _locked = status !== 'ok';
+    _lockReason = _locked ? status : '';
     return {
       ok: true,
       locked: status !== 'ok',
@@ -159,8 +161,9 @@
     };
   }
 
-  function logout() {
+  async function logout() {
     clearSession();
+    try { await window.kenCloud?.client?.auth.signOut(); } catch {}
     location.replace('login.html');
   }
 
@@ -529,9 +532,56 @@
   }
 
   const isLoginPage = /(^|\/)login\.html$/i.test(location.pathname);
+  let readiness = Promise.resolve(activeAccount);
+
+  async function refreshSessionFromCloud() {
+    const session = readSession();
+    const client = window.kenCloud?.client;
+    if (!client) {
+      if (!isLoginPage) redirectToLogin('cloud-unavailable');
+      return null;
+    }
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError) {
+      console.warn('No se pudo validar la sesión con Supabase.');
+      activeAccount = null;
+      if (!isLoginPage) redirectToLogin('');
+      return null;
+    }
+    if (!authData.user || (session?.authUserId && authData.user.id !== session.authUserId)) {
+      clearSession();
+      activeAccount = null;
+      if (!isLoginPage) redirectToLogin('');
+      return null;
+    }
+    const { data: row, error } = await client.from('kenstore_licenses').select('*').eq('user_id', authData.user.id).maybeSingle();
+    if (error) {
+      console.warn('No se pudo validar la licencia con Supabase.');
+      return activeAccount;
+    }
+    if (!row) {
+      clearSession();
+      await client.auth.signOut();
+      if (!isLoginPage) redirectToLogin('deleted');
+      return null;
+    }
+
+    const wasLocked = _locked;
+    activeAccount = accountFromLicense(row, authData.user);
+    _admSettings = activeAccount.settings || {};
+    const status = evaluateAccount(activeAccount);
+    _locked = status !== 'ok';
+    _lockReason = _locked ? status : '';
+    saveSession(activeAccount, authData.user.id);
+    if (_locked && !wasLocked && !isLoginPage) installLockOverlay();
+    if (!_locked && wasLocked && !isLoginPage) location.reload();
+    return activeAccount;
+  }
 
   if (!isLoginPage) {
-    const acc = validateSession(true);
+    readiness = refreshSessionFromCloud();
+    setInterval(() => { refreshSessionFromCloud().catch((error) => console.warn('No se pudo actualizar la licencia.', error)); }, 60000);
+    const acc = activeAccount;
     if (acc && _locked) {
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', installLockOverlay, { capture: true });
@@ -563,6 +613,7 @@
 
   const api = Object.freeze({
     get user() { return activeAccount; },
+    get ready() { return readiness; },
     get isLocked() { return _locked; },
     get lockReason() { return _lockReason; },
     planLabel: (plan) => PLAN_NAMES[plan] || plan || 'Plan',

@@ -5,7 +5,7 @@
   const PUBLISHABLE_KEY = 'sb_publishable_F9vS_BqdqFYCocWU260mMA_2nd7KFNK';
   const TABLE = 'kenstore_workspace_state';
   const client = window.supabase?.createClient?.(PROJECT_URL, PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.sessionStorage }
   });
 
   if (!client) {
@@ -14,8 +14,9 @@
   }
 
   let binding = null;
+  let syncPromise = null;
   let saveTimer = 0;
-  let statusText = 'Sin iniciar sesión: datos locales';
+  let statusText = 'Conecta Supabase para guardar';
   let busy = false;
 
   function ensureUi() {
@@ -98,10 +99,12 @@
 
   async function syncFromCloud() {
     if (!binding) return;
+    if (syncPromise) return syncPromise;
+    syncPromise = (async () => {
     const { data: { user }, error: authError } = await client.auth.getUser();
     if (authError) throw authError;
     if (!user) {
-      setStatus('Supabase: iniciar sesión');
+      setStatus('Supabase: inicia sesión para guardar');
       return;
     }
     setStatus('Supabase: sincronizando…');
@@ -109,24 +112,57 @@
     if (error) throw error;
     if (data) {
       const local = binding.getLocal();
-      const backupKey = 'kenstore-cloud-backup-' + binding.namespace + '-' + Date.now();
-      try { localStorage.setItem(backupKey, JSON.stringify(local)); } catch {}
+      const rawLegacy = binding.getLegacyBackup?.();
+      if (rawLegacy || JSON.stringify(local) !== JSON.stringify(data.payload)) {
+        const backupNamespace = 'migration-backup-' + binding.namespace + '-' + Date.now();
+        const { error: backupError } = await client.from(TABLE).insert({
+          owner_id: user.id,
+          namespace: backupNamespace,
+          payload: { state: local, legacyRaw: rawLegacy || null },
+          updated_at: new Date().toISOString()
+        });
+        if (backupError) throw backupError;
+      }
       await binding.setLocal(data.payload);
+      if (binding.namespace === 'admin') {
+        const { error: licenseError } = await client.functions.invoke('sync-licenses');
+        if (licenseError) throw licenseError;
+      }
+      binding.clearLegacy?.();
       setStatus('Supabase: sincronizado');
       return;
     }
+    const rawLegacy = binding.getLegacyBackup?.();
+    if (rawLegacy) {
+      const { error: backupError } = await client.from(TABLE).insert({
+        owner_id: user.id,
+        namespace: 'migration-backup-' + binding.namespace + '-' + Date.now(),
+        payload: { legacyRaw: rawLegacy },
+        updated_at: new Date().toISOString()
+      });
+      if (backupError) throw backupError;
+    }
     await persist();
-    setStatus('Supabase: respaldo creado');
+    binding.clearLegacy?.();
+    setStatus('Supabase: sincronizado');
+    })();
+    try { await syncPromise; }
+    finally { syncPromise = null; }
   }
 
   async function persist() {
     if (!binding) return;
     const { data: { user }, error: authError } = await client.auth.getUser();
     if (authError) throw authError;
-    if (!user) { setStatus('Sin iniciar sesión: datos locales'); return; }
+    if (!user) { setStatus('Supabase: inicia sesión para guardar'); return; }
     const payload = binding.getLocal();
     const { error } = await client.from(TABLE).upsert({ owner_id: user.id, namespace: binding.namespace, payload, updated_at: new Date().toISOString() }, { onConflict: 'owner_id,namespace' });
     if (error) throw error;
+    if (binding.namespace === 'admin') {
+      const { error: licenseError } = await client.functions.invoke('sync-licenses');
+      if (licenseError) throw licenseError;
+    }
+    binding.clearLegacy?.();
     setStatus('Supabase: sincronizado');
   }
 

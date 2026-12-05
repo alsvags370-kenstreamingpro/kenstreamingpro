@@ -202,9 +202,12 @@ function dateZone(country,requested){
  const zones=supportedCountryZones(country);
  return zones.find(([zone])=>zone===requested)?.[0]||zones[0]?.[0]||'';
 }
-function readPreferences(){
- let stored={};
- try{stored=JSON.parse(localStorage.getItem(settingsKey))||{}}catch{}
+function readPreferences(source){
+ let stored=source;
+ if(!stored){
+  stored={};
+  try{stored=JSON.parse(localStorage.getItem(settingsKey))||{}}catch{}
+ }
  const dateCountry=Object.hasOwn(countryZones,stored.dateCountry)?stored.dateCountry:'';
  return {
   dateCountry,timeZone:dateZone(dateCountry,stored.timeZone),
@@ -218,6 +221,8 @@ function readPreferences(){
   clientWarning:preferenceNumber(stored.clientWarning,defaultPreferences.clientWarning,0,365),
   providerWarning:preferenceNumber(stored.providerWarning,defaultPreferences.providerWarning,0,365),
   backupReminderDays:preferenceNumber(stored.backupReminderDays,defaultPreferences.backupReminderDays,1,365),
+  resetProtection:stored.resetProtection&&typeof stored.resetProtection.salt==='string'&&typeof stored.resetProtection.hash==='string'?stored.resetProtection:null,
+  resetLock:stored.resetLock&&typeof stored.resetLock==='object'?stored.resetLock:{fails:0,until:0},
   templates:Object.fromEntries(Object.entries(messageTemplates).map(([key,template])=>{
    const value=stored.templates?.[key];
    return [key,typeof value==='string'&&value.trim()?value:template.text];
@@ -237,10 +242,10 @@ function openWhatsAppMessage(phone,text){
 }
 function savePreferences(next,refresh=true){
  if(window.kenAuth?.isLocked)return;
- localStorage.setItem(settingsKey,JSON.stringify(next));
  const zoneChanged=preferences.timeZone!==next.timeZone;
  preferences=next;
  currency=next.currency;
+ window.kenCloud?.save();
  if(zoneChanged){
   calendarDay=dateLocal(Date.now());
   calendarMonth=calendarDay.slice(0,7);
@@ -315,6 +320,7 @@ function sanitizeDatabase(raw){
  raw.expenses=raw.expenses.filter(x=>accounts.has(x.account));
  return raw;
 }
+let invalidLegacyDatabase=null;
 function loadDatabase(){
  if(window.kenAuth?.isLocked)return emptyDatabase();
  let text=null;
@@ -326,7 +332,7 @@ function loadDatabase(){
   for(const key of Object.keys(emptyDatabase()))if(!Array.isArray(raw[key]))raw[key]=[];
   return sanitizeDatabase(raw);
  }catch{
-  try{localStorage.setItem(storageKey+'-corrupto-'+Date.now(),text)}catch{}
+  invalidLegacyDatabase=text;
   return emptyDatabase();
  }
 }
@@ -382,7 +388,7 @@ const free=()=>db.accounts.flatMap(a=>a.slots.filter(s=>slotInStock(a,s)).map(s=
 const settled=v=>db.receipts.filter(r=>r.sale===v.id).reduce((n,r)=>n+r.amount,0);
 const due=v=>Math.max(0,Math.round((v.price-settled(v))*100)/100);
 function notify(msg){clearTimeout(toastTimer);$('#toast').textContent=msg;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,3600)}
-function save(){if(window.kenAuth?.isLocked)return;try{localStorage.setItem(storageKey,JSON.stringify(db))}catch{notify('El navegador no pudo guardar los datos. Los cambios quedan en esta sesión.');render();return}window.kenCloud?.save();render()}
+function save(){if(window.kenAuth?.isLocked)return;window.kenCloud?.save();render()}
 const btn=(label,action,id='',extra='',style='')=>'<button type="button" class="'+style+'" data-action="'+action+'" data-id="'+e(id)+'" data-extra="'+e(extra)+'">'+e(label)+'</button>';
 const heading=(title,sub,action='')=>'<header><div><h1>'+title+'</h1><p>'+sub+'</p></div>'+action+'</header>';
 const grid=items=>items.length?'<div class="grid">'+items.join('')+'</div>':'<div class="empty">No hay registros para mostrar.</div>';
@@ -525,12 +531,9 @@ function cardActionMenu(name,actions){
   '<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>'+
   '<div class="platform-tile-menu-actions">'+actions+'</div></details>';
 }
-function backupTimestamp(key){
- try{
-  const timestamp=Number(localStorage.getItem(key));
-  return timestamp>0&&Number.isFinite(new Date(timestamp).getTime())?timestamp:0;
- }catch{return 0}
-}
+let lastBackupExportAt=0;
+let backupReminderStartedAt=Date.now();
+function backupTimestamp(key){return key===lastBackupExportKey?lastBackupExportAt:backupReminderStartedAt}
 function lastBackupExportText(){
  const timestamp=backupTimestamp(lastBackupExportKey);
  return timestamp?dateText(timestamp)+' · '+regionalFormatter('time').format(timestamp):'Aún no se ha exportado un respaldo';
@@ -539,10 +542,6 @@ function backupReminderText(now=Date.now()){
  if(!Object.values(db).some(value=>Array.isArray(value)&&value.length))return '';
  const lastExport=backupTimestamp(lastBackupExportKey);
  let start=lastExport||backupTimestamp(backupReminderStartKey);
- if(!start){
-  start=now;
-  try{localStorage.setItem(backupReminderStartKey,String(start))}catch{}
- }
  const elapsed=now-start;
  if(elapsed<=preferences.backupReminderDays*86400000)return '';
  const days=Math.floor(elapsed/86400000);
@@ -1157,12 +1156,12 @@ const resetLockStore=storageKey+'-resetlock';
 const resetKeyIterations=200000;
 const resetKeyMinLength=6;
 function readResetKey(){
- try{const k=JSON.parse(localStorage.getItem(resetKeyStore));return k&&typeof k.salt==='string'&&typeof k.hash==='string'?k:null}catch{return null}
+ return preferences.resetProtection||null;
 }
 function readResetLock(){
- try{const l=JSON.parse(localStorage.getItem(resetLockStore))||{};return {fails:Number.isInteger(l.fails)?l.fails:0,until:Number.isFinite(l.until)?l.until:0}}catch{return {fails:0,until:0}}
+ const l=preferences.resetLock||{};return {fails:Number.isInteger(l.fails)?l.fails:0,until:Number.isFinite(l.until)?l.until:0}
 }
-function writeResetLock(lock){try{localStorage.setItem(resetLockStore,JSON.stringify(lock))}catch{}}
+function writeResetLock(lock){preferences={...preferences,resetLock:lock};window.kenCloud?.save()}
 async function deriveResetHash(password,salt){
  const engine=backupCrypto();
  const material=await engine.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
@@ -1171,9 +1170,9 @@ async function deriveResetHash(password,salt){
 async function storeResetKey(password){
  const salt=backupCrypto().getRandomValues(new Uint8Array(16));
  const hash=await deriveResetHash(password,salt);
- try{localStorage.setItem(resetKeyStore,JSON.stringify({salt:backupBase64(salt),hash:backupBase64(hash)}))}
- catch{throw Error('El navegador no pudo guardar la clave.')}
+ preferences={...preferences,resetProtection:{salt:backupBase64(salt),hash:backupBase64(hash)}};
  writeResetLock({fails:0,until:0});
+ window.kenCloud?.save();
 }
 async function checkResetKey(password){
  const stored=readResetKey();
@@ -1261,7 +1260,7 @@ function exportBackupDialog(){
     anchor.click();
     anchor.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
-    try{localStorage.setItem(lastBackupExportKey,String(Date.now()))}catch{}
+    lastBackupExportAt=Date.now();
     const backupDate=$('#lastBackupExport');
     if(backupDate)backupDate.textContent=lastBackupExportText();
     updateBackupReminder();
@@ -1283,14 +1282,12 @@ function restoreBackupDialog(){
     if(!confirmed)return;
     const restoredPrefs=snapshot.preferences;
     delete snapshot.preferences;
-    try{localStorage.setItem(storageKey,JSON.stringify(snapshot))}
-    catch{throw Error('El navegador no pudo guardar el respaldo. Tus datos actuales se conservaron.')}
     db=sanitizeDatabase(snapshot);
     if(restoredPrefs&&typeof restoredPrefs==='object'&&!Array.isArray(restoredPrefs)){
-     try{localStorage.setItem(settingsKey,JSON.stringify(restoredPrefs))}catch{}
-     preferences=readPreferences();currency=preferences.currency;
+     preferences=readPreferences(restoredPrefs);currency=preferences.currency;
      calendarDay=dateLocal(Date.now());calendarMonth=calendarDay.slice(0,7);updateHeaderClock();
     }
+    await window.kenCloud?.persist();
     close();
     render();
     notify('Respaldo restaurado.');
@@ -2155,23 +2152,29 @@ function updateHeaderClock(now=new Date()){
  clock.firstElementChild.textContent=dateText(now.getTime());
  clock.lastElementChild.textContent=regionalFormatter('time').format(now);
 }
-document.addEventListener('DOMContentLoaded',()=>{
+document.addEventListener('DOMContentLoaded',async()=>{
+ if(window.kenAuth?.ready)await window.kenAuth.ready;
+ if(!window.kenAuth?.user){const m=$('#main');if(m)m.innerHTML='';return}
  if(window.kenAuth?.isLocked){
   const m=$('#main');if(m)m.innerHTML='';
   return;
  }
- window.kenCloud?.bind({
+ await window.kenCloud?.bind({
   namespace:'manager',
   getLocal:()=>({database:db,preferences}),
+  getLegacyBackup:()=>invalidLegacyDatabase,
+  clearLegacy:()=>{
+   for(const key of [storageKey,settingsKey,lastBackupExportKey,backupReminderStartKey,resetKeyStore,resetLockStore])localStorage.removeItem(key);
+   for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(storageKey+'-corrupto-'))localStorage.removeItem(key)}
+   invalidLegacyDatabase=null;
+  },
   setLocal:value=>{
    if(!value||typeof value!=='object'||!value.database||typeof value.database!=='object')return;
    const remoteDb=value.database;
    for(const key of Object.keys(emptyDatabase()))if(!Array.isArray(remoteDb[key]))remoteDb[key]=[];
    db=sanitizeDatabase(remoteDb);
-   try{localStorage.setItem(storageKey,JSON.stringify(db))}catch{}
    if(value.preferences&&typeof value.preferences==='object'){
-    try{localStorage.setItem(settingsKey,JSON.stringify(value.preferences))}catch{}
-    preferences=readPreferences();
+    preferences=readPreferences(value.preferences);
     currency=preferences.currency;
    }
    render();

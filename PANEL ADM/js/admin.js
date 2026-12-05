@@ -70,11 +70,9 @@ function defaultState() {
   };
 }
 
-function loadState() {
+function normalizeState(parsed) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultState();
-    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return defaultState();
     const storedSettings = parsed.settings || {};
     const safeSettings = { ...storedSettings };
     delete safeSettings.supabaseUrl;
@@ -103,6 +101,19 @@ function loadState() {
   }
 }
 
+// The browser copy is read only as a one-time migration source. Supabase is the persistent store.
+let invalidLegacyState = null;
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultState();
+    try { return normalizeState(JSON.parse(raw)); }
+    catch { invalidLegacyState = raw; return defaultState(); }
+  } catch {
+    return defaultState();
+  }
+}
+
 let state = loadState();
 let currentTab = 'resumen';
 let statusFilter = 'all';
@@ -112,11 +123,6 @@ let revealedPasswords = new Set();
 let toastTimer = null;
 
 function saveState(refresh = true) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    notify('No se pudo guardar en localStorage.');
-  }
   window.kenCloud?.save();
   if (refresh) render();
 }
@@ -858,6 +864,7 @@ function openAccountModal(id = null, defaultPlan = 'mensual') {
         whatsapp: phone || f.whatsapp.trim(),
         email,
         password: f.password.trim(),
+        passwordVersion: f.password.trim() !== editing.password ? now : (editing.passwordVersion || editing.createdAt || now),
         plan: f.plan,
         price,
         devices: Math.max(1, Number(f.devices) || 1),
@@ -876,6 +883,7 @@ function openAccountModal(id = null, defaultPlan = 'mensual') {
       whatsapp: phone || f.whatsapp.trim(),
       email,
       password: f.password.trim(),
+      passwordVersion: now,
       plan: f.plan,
       price,
       devices: Math.max(1, Number(f.devices) || 1),
@@ -1298,18 +1306,19 @@ document.addEventListener('submit', (ev) => {
   notify('Configuración guardada.');
 });
 
-document.addEventListener('DOMContentLoaded', () => {
-  render();
+document.addEventListener('DOMContentLoaded', async () => {
   updateClockAndCountdowns();
   setInterval(updateClockAndCountdowns, 1000);
-  window.kenCloud?.bind({
+  await window.kenCloud?.bind({
     namespace: 'admin',
     getLocal: () => state,
+    getLegacyBackup: () => invalidLegacyState,
+    clearLegacy: () => localStorage.removeItem(STORAGE_KEY),
     setLocal: (value) => {
       if (!value || typeof value !== 'object') return;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-      state = loadState();
+      state = normalizeState(value);
       render();
     }
   });
+  render();
 });
