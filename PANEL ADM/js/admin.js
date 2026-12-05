@@ -737,7 +737,9 @@ function renderSettingsPage() {
       <details class="card settings-card">
         <summary>Seguridad de la cuenta</summary>
         <div class="settings-body">
-          <p style="margin:0;color:var(--muted);font-size:12.5px">Actualiza la contraseña de tu cuenta administradora de Supabase. Se verificará tu contraseña actual y la nueva no se guardará en este dispositivo.</p>
+          <p style="margin:0;color:var(--muted);font-size:12.5px">Actualiza la contraseña de tu cuenta administradora de Supabase. Si entraste por invitación y aún no tienes una contraseña, solicita un enlace seguro a tu correo para configurarla.</p>
+          <p id="passwordRecoveryMessage" role="status" aria-live="polite" hidden></p>
+          <button type="button" class="ghost" data-action="sendPasswordRecovery">Enviar enlace seguro al correo administrador</button>
           <label class="field">Contraseña actual
             <input type="password" id="adminCurrentPassword" autocomplete="current-password">
           </label>
@@ -1280,9 +1282,34 @@ document.addEventListener('click', (ev) => {
     case 'changePassword':
       changeAdminPassword(target);
       break;
+    case 'sendPasswordRecovery':
+      sendAdminPasswordRecovery(target);
+      break;
 
   }
 });
+
+async function sendAdminPasswordRecovery(button) {
+  const message = $('#passwordRecoveryMessage');
+  if (!message) return;
+  const show = (text, isError = false) => {
+    message.hidden = false;
+    message.textContent = text;
+    message.style.color = isError ? '#b42318' : 'var(--muted)';
+  };
+  button.disabled = true;
+  show('Enviando enlace seguro a tu correo…');
+  try {
+    if (!window.kenCloud?.sendPasswordRecovery) throw new Error('No está disponible la conexión segura con Supabase.');
+    await window.kenCloud.sendPasswordRecovery();
+    show('Enlace enviado. Revisa tu correo y abre el enlace para configurar tu contraseña.');
+  } catch (error) {
+    console.error('No se pudo enviar el enlace de contraseña:', error);
+    show(error?.message && /autorizada|inicia sesión/i.test(error.message) ? error.message : 'No se pudo enviar el enlace. Inténtalo de nuevo más tarde.', true);
+  } finally {
+    button.disabled = false;
+  }
+}
 
 async function changeAdminPassword(button) {
   const current = $('#adminCurrentPassword');
