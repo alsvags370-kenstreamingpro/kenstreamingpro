@@ -2,6 +2,110 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <base href="/GESTOR%20STREAMING/">
+  <meta name="theme-color" content="#0d172e">
+  <title>StreamDesk — Iniciar sesión</title>
+  <link rel="icon" type="image/png" href="img/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/login.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-cloud.js"></script>
+  <script src="js/auth.js"></script>
+</head>
+<body>
+  <main class="login-shell">
+    <section class="login-card">
+      <div class="login-brand">
+        <img src="img/logo.png" alt="StreamDesk">
+        <div>
+          <h1>StreamDesk</h1>
+          <p>Ingresa con el correo y contraseña de tu plan</p>
+        </div>
+      </div>
+
+      <div id="statusBanner" class="alert alert-bad" hidden></div>
+
+      <form id="loginForm" class="login-form">
+        <label class="field">Correo electrónico
+          <input id="emailInput" name="email" type="email" autocomplete="username" placeholder="correo@ejemplo.com" required>
+        </label>
+
+        <label class="field">Contraseña
+          <div class="input-box">
+            <input id="passwordInput" name="password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required style="padding-right:42px">
+            <button type="button" id="togglePass" class="pass-toggle" aria-label="Mostrar u ocultar contraseña">👁️</button>
+          </div>
+        </label>
+
+        <button type="submit" class="submit-btn">Iniciar sesión</button>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    'use strict';
+    (function () {
+      const params = new URLSearchParams(location.search);
+      const nextUrl = new URL(params.get('next') || 'dashboard.html', document.baseURI).href;
+      const reason = params.get('reason');
+      const banner = document.getElementById('statusBanner');
+      const form = document.getElementById('loginForm');
+      const passInput = document.getElementById('passwordInput');
+      const togglePass = document.getElementById('togglePass');
+
+      // Si ya tiene sesión (activa o bloqueada), entrar directo al panel
+      if (window.kenAuth?.validateSession(false)) {
+        location.replace(nextUrl);
+        return;
+      }
+
+      function showBanner(type, html) {
+        banner.className = 'alert ' + (type === 'warn' ? 'alert-warn' : 'alert-bad');
+        banner.innerHTML = html;
+        banner.hidden = false;
+      }
+
+      const reasonMessages = {
+        deleted: 'Tu cuenta ya no se encuentra activa en el sistema.'
+      };
+      if (reason && reasonMessages[reason]) {
+        showBanner('bad', '<span>' + reasonMessages[reason] + '</span>');
+      }
+
+      togglePass.addEventListener('click', () => {
+        const show = passInput.type === 'password';
+        passInput.type = show ? 'text' : 'password';
+        togglePass.textContent = show ? '🙈' : '👁️';
+      });
+
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        banner.hidden = true;
+        const email = document.getElementById('emailInput').value;
+        const password = passInput.value;
+        const res = await window.kenAuth.loginWithCredentials(email, password);
+
+        if (res.ok) {
+          location.replace(nextUrl);
+          return;
+        }
+
+        const message = res.reason === 'license-unavailable'
+          ? 'No se pudo validar tu cuenta en este momento. Inténtalo de nuevo.'
+          : 'Correo o contraseña incorrectos. Verifica los datos ingresados.';
+        showBanner('bad', '<span>' + message + '</span>');
+      });
+    })();
+  </script>
+</body>
+</html>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta http-equiv="refresh" content="0;url=/accesos">
