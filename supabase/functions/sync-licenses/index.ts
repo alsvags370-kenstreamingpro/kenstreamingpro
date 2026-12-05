@@ -34,6 +34,15 @@ Deno.serve(async (request) => {
   const { data: userData, error: authError } = await caller.auth.getUser();
   if (authError || !userData.user) return json({ error: 'La sesión no es válida.' }, 401);
   const owner = userData.user;
+
+  const { data: adminAccess, error: adminAccessError } = await admin
+    .from('kenstore_admin_users')
+    .select('user_id')
+    .eq('user_id', owner.id)
+    .maybeSingle();
+  if (adminAccessError) return json({ error: 'No se pudo verificar el acceso de administrador.' }, 500);
+  if (!adminAccess) return json({ error: 'Esta cuenta no está autorizada para administrar licencias.' }, 403);
+
   if (owner.app_metadata?.kenstore_owner_id) {
     return json({ error: 'Esta función está reservada al usuario dueño del Panel Admin.' }, 403);
   }

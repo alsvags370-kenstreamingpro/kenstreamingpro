@@ -177,8 +177,8 @@
     const permanente = formatMoney(settings.permanentePrice ?? 50, curr);
     const rawPhone = String(settings.adminWhatsapp || '+51922055086').replace(/\D/g, '') || '51922055086';
     const waMsg = isSusp
-      ? `¡Hola! Mi cuenta en KenStore Pro aparece suspendida y quisiera revisarla.\nNombre: ${acc?.name || ''}\nCorreo: ${acc?.email || ''}`
-      : `¡Hola! Mi plan (${planName}) en KenStore Pro venció y quiero renovarlo.\nNombre: ${acc?.name || ''}\nCorreo: ${acc?.email || ''}`;
+      ? `¡Hola! Mi cuenta en StreamDesk aparece suspendida y quisiera revisarla.\nNombre: ${acc?.name || ''}\nCorreo: ${acc?.email || ''}`
+      : `¡Hola! Mi plan (${planName}) en StreamDesk venció y quiero renovarlo.\nNombre: ${acc?.name || ''}\nCorreo: ${acc?.email || ''}`;
     const waUrl = `https://wa.me/${rawPhone}?text=${encodeURIComponent(waMsg)}`;
 
     const navLabels = ['Dashboard', 'Clientes', 'Stock', 'Servicios', 'Proveedores', 'Pagos', 'Plataforma', 'Configuración'];
@@ -390,7 +390,7 @@
       </style>
       <div class="backdrop-sim" aria-hidden="true">
         <div class="sim-rail">
-          <div class="sim-brand">KenStore Pro</div>
+          <div class="sim-brand">StreamDesk</div>
           ${navLabels.map((lbl, i) => `<div class="sim-nav-item${i === 0 ? ' active' : ''}">${lbl}</div>`).join('')}
         </div>
         <div class="sim-main">
