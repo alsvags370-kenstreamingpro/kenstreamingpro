@@ -43,7 +43,7 @@ function settingsPage(){
   '<div class="row"><button class="primary" type="submit">Guardar configuración</button>'+
   '<button type="button" data-action="backupMenu">Respaldo</button></div></form>'+
   '<details class="card settings-section settings-about"><summary>Acerca de</summary><div class="settings-options">'+
-  '<div class="about-heading"><h3>KenStore Pro</h3><span class="about-version" aria-label="Versión 1.2.5">v1.2.5</span>'+
+  '<div class="about-heading"><h3>StreamDesk</h3><span class="about-version" aria-label="Versión 1.2.5">v1.2.5</span>'+
   '<span class="about-support">'+whatsappContactIcon('+51922055086').replaceAll('Abrir chat en WhatsApp','Soporte por WhatsApp')+'</span></div>'+
   '<p class="about-description">Panel para administrar membresías, clientes, cuentas, stock, proveedores y pagos.</p>'+
   '<dl><div><dt>Almacenamiento</dt><dd>Tus registros se guardan localmente. Para trasladarlos a otro equipo, exporta un respaldo.</dd></div>'+
