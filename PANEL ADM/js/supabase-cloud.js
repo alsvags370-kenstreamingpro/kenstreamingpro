@@ -18,7 +18,6 @@
   let saveTimer = 0;
   let statusText = 'Inicia sesión como administrador';
   let busy = false;
-  let pendingPasswordRecovery = false;
 
   function ensureUi() {
     let button = document.getElementById('ken-cloud-status');
@@ -83,74 +82,6 @@
           dialog.close();
         } catch (error) {
           showMessage(dialog, 'No se pudo iniciar sesión. Revisa el correo y la contraseña.', true);
-        } finally { busy = false; submit.disabled = false; }
-      });
-    }
-    if (!dialog.open) dialog.showModal();
-  }
-
-  function passwordRecoveryRedirect() {
-    return 'https://kenstreamingpro.vercel.app/PANEL%20ADM/Paneladmin.html';
-  }
-
-  async function sendAdminPasswordRecovery() {
-    const { data: { user }, error: userError } = await client.auth.getUser();
-    if (userError) throw userError;
-    if (!user?.email) throw new Error('Inicia sesión como administrador para enviar el enlace.');
-    const { data: isAdmin, error: adminError } = await client.rpc('is_kenstore_admin');
-    if (adminError) throw adminError;
-    if (isAdmin !== true || user.app_metadata?.kenstore_owner_id) throw new Error('Esta cuenta no está autorizada para el Panel Admin.');
-    const { error } = await client.auth.resetPasswordForEmail(user.email, { redirectTo: passwordRecoveryRedirect() });
-    if (error) throw error;
-  }
-
-  function openPasswordRecoveryDialog() {
-    const loginDialog = document.getElementById('ken-cloud-dialog');
-    if (loginDialog?.open) loginDialog.close();
-    let dialog = document.getElementById('ken-password-recovery-dialog');
-    if (!dialog) {
-      dialog = document.createElement('dialog');
-      dialog.id = 'ken-password-recovery-dialog';
-      dialog.className = 'admin-auth-dialog';
-      dialog.innerHTML = '<div class="admin-auth-brand"><img src="img/logo.png" alt="StreamDesk"><span>StreamDesk <small>Panel Admin</small></span></div>' +
-        '<h1>Configura tu contraseña</h1>' +
-        '<p class="admin-auth-description">Crea una contraseña para tu cuenta administradora. El enlace de este correo confirma tu identidad.</p>' +
-        '<form data-password-recovery-form>' +
-        '<label for="admin-recovery-password">Nueva contraseña</label>' +
-        '<input id="admin-recovery-password" name="password" type="password" autocomplete="new-password" minlength="8" required>' +
-        '<label for="admin-recovery-confirm">Confirmar contraseña</label>' +
-        '<input id="admin-recovery-confirm" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required>' +
-        '<p data-cloud-message role="status" aria-live="polite"></p>' +
-        '<button class="admin-auth-submit" type="submit">Guardar contraseña</button></form>';
-      document.body.appendChild(dialog);
-      const form = dialog.querySelector('[data-password-recovery-form]');
-      form.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        if (busy) return;
-        const password = form.elements.password.value;
-        if (password.length < 8) { showMessage(dialog, 'Usa al menos 8 caracteres.', true); return; }
-        if (password !== form.elements.confirmPassword.value) { showMessage(dialog, 'Las contraseñas no coinciden.', true); return; }
-        busy = true;
-        const submit = form.querySelector('[type="submit"]');
-        submit.disabled = true;
-        showMessage(dialog, 'Verificando enlace y configurando contraseña…');
-        try {
-          const { data: { user }, error: userError } = await client.auth.getUser();
-          if (userError) throw userError;
-          if (!user) throw new Error('El enlace expiró o ya fue utilizado.');
-          const { data: isAdmin, error: adminError } = await client.rpc('is_kenstore_admin');
-          if (adminError) throw adminError;
-          if (isAdmin !== true || user.app_metadata?.kenstore_owner_id) throw new Error('Esta cuenta no está autorizada para el Panel Admin.');
-          const { error: updateError } = await client.auth.updateUser({ password });
-          if (updateError) throw updateError;
-          form.reset();
-          setStatus('Supabase: contraseña configurada');
-          showMessage(dialog, 'Contraseña configurada correctamente. Ya puedes ingresar con tu correo y contraseña.');
-          setTimeout(() => dialog.close(), 1800);
-        } catch (error) {
-          console.error('No se pudo configurar la contraseña:', error);
-          const known = error?.message;
-          showMessage(dialog, known && (known.includes('expiró') || known.includes('autorizada')) ? known : 'No se pudo configurar. Solicita un enlace nuevo e inténtalo otra vez.', true);
         } finally { busy = false; submit.disabled = false; }
       });
     }
@@ -253,7 +184,6 @@
   async function bind(options) {
     binding = options;
     ensureUi();
-    if (pendingPasswordRecovery) setTimeout(openPasswordRecoveryDialog, 0);
     try { await syncFromCloud(); }
     catch (error) {
       console.error('Error al sincronizar Supabase:', error);
@@ -261,12 +191,28 @@
     }
   }
 
-  client.auth.onAuthStateChange((event, session) => {
-    if (event === 'PASSWORD_RECOVERY') {
-      pendingPasswordRecovery = true;
-      setTimeout(openPasswordRecoveryDialog, 0);
-      return;
+  async function changePassword(currentPassword, newPassword) {
+    const { data: { user }, error: userError } = await client.auth.getUser();
+    if (userError) throw userError;
+    if (!user?.email) throw new Error('Inicia sesión como administrador para cambiar la contraseña.');
+
+    const { data: isAdmin, error: adminError } = await client.rpc('is_kenstore_admin');
+    if (adminError) throw adminError;
+    if (isAdmin !== true || user.app_metadata?.kenstore_owner_id) {
+      throw new Error('Esta cuenta no está autorizada para el Panel Admin.');
     }
+
+    const { error: reauthError } = await client.auth.signInWithPassword({
+      email: user.email,
+      password: currentPassword
+    });
+    if (reauthError) throw new Error('La contraseña actual no es correcta.');
+
+    const { error: updateError } = await client.auth.updateUser({ password: newPassword });
+    if (updateError) throw updateError;
+  }
+
+  client.auth.onAuthStateChange((event, session) => {
     if (!binding) return;
     if (event === 'SIGNED_OUT' || !session?.user) {
       setStatus('Supabase: iniciar sesión');
@@ -281,28 +227,7 @@
     }
   });
 
-  window.kenCloud = { client, bind, save: queueSave, persist, openAuthDialog, sendPasswordRecovery: sendAdminPasswordRecovery };
+  window.kenCloud = { client, bind, save: queueSave, persist, openAuthDialog, changePassword };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureUi, { once: true });
   else ensureUi();
 })();
-
-
-window.kenCloud.changePassword = async function (currentPassword, newPassword) {
-  const client = window.kenCloud?.client;
-  if (!client) throw new Error('No está disponible la conexión segura con Supabase.');
-  const { data: { user }, error: userError } = await client.auth.getUser();
-  if (userError) throw userError;
-  if (!user?.email) throw new Error('Inicia sesión como administrador para cambiar la contraseña.');
-
-  const { data: isAdmin, error: adminError } = await client.rpc('is_kenstore_admin');
-  if (adminError) throw adminError;
-  if (isAdmin !== true || user.app_metadata?.kenstore_owner_id) {
-    throw new Error('Esta cuenta no está autorizada para el Panel Admin.');
-  }
-
-  const { error: reauthError } = await client.auth.signInWithPassword({ email: user.email, password: currentPassword });
-  if (reauthError) throw new Error('La contraseña actual no es correcta.');
-
-  const { error: updateError } = await client.auth.updateUser({ password: newPassword });
-  if (updateError) throw updateError;
-};
