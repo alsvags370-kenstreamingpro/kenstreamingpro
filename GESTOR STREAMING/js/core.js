@@ -70,15 +70,19 @@ const paymentLogos=new Map([
  ['Tunki','https://images.seeklogo.com/logo-png/39/1/tunki-logo-png_seeklogo-390757.png'],
  ['Bim','https://bim.pe/assets/img/logo-bim-bm.svg']
 ]);
+
+
+
+function paymentMethods(){
+ return preferences.currency==='PEN'?peruPaymentMethods:[];
+}
 const genericPaymentIcons=new Map([
  ['Transferencia bancaria (CCI)','M12 43 64 16l52 27v9H12z M25 59v39 M51 59v39 M77 59v39 M103 59v39 M12 108h104'],
  ['Transferencia bancaria','M12 43 64 16l52 27v9H12z M25 59v39 M51 59v39 M77 59v39 M103 59v39 M12 108h104'],
  ['Tarjeta','M18 32h92v64H18z M18 48h92 M29 76h22'],
  ['Efectivo','M14 34h100v60H14z M76 64a12 12 0 1 0-24 0 12 12 0 1 0 24 0 M28 64h8 M92 64h8']
 ]);
-function paymentMethods(){
- return preferences.currency==='PEN'?peruPaymentMethods:[];
-}
+
 function providerPayment(p){
  return {method:p.paymentMethod??(p.yape?'Yape':''),detail:p.paymentDetail??p.yape??''};
 }
