@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/accesos",
+      "destination": "/GESTOR%20STREAMING/login.html"
+    },
+    {
+      "source": "/accesos/",
+      "destination": "/GESTOR%20STREAMING/login.html"
+    }
+  ]
+}
