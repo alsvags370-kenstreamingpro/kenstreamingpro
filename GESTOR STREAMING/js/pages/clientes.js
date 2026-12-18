@@ -12,7 +12,7 @@ function clientCard(v){
  const balance=due(v);
  const siblings=comboSiblings(v);
  const combo=siblings.length?'<p class="combo-note">🔗 Combo con '+siblings.map(x=>e(account(x.account).service)).join(', ')+'</p>':'';
- return '<article class="card client-card'+(c.flagged?' client-flagged':'')+'" style="--platform-color:'+platformColor(a.service)+'"><div class="client-platform-logo" aria-hidden="true">'+platformIcon(a.service)+'</div><div class="client-status">'+platformBadge(a.service)+timer(v.expires)+
+ return '<article class="card client-card'+(c.flagged?' client-flagged':'')+'" data-membership-id="'+e(v.id)+'" tabindex="-1" style="--platform-color:'+platformColor(a.service)+'"><div class="client-platform-logo" aria-hidden="true">'+platformIcon(a.service)+'</div><div class="client-status">'+platformBadge(a.service)+timer(v.expires)+
  '<h3 title="'+e(name)+(c.flagged?' · Cliente moroso':'')+'">'+btn('⚑','toggleBlacklist',c.id,'','flag-chip'+(c.flagged?' flagged':''))+e(name)+'</h3></div>'+combo+'<div class="client-contact">'+detail(profile)+contactButton(c)+'</div>'+access+
  '<p class="client-balance">Vence '+displayDate(v.expires)+' · '+displayMoney(v.price,v.currency)+(balance?'':' · Pagado')+'</p>'+
  '<div class="client-actions">'+btn('Cobrar','message',v.id,'charge')+btn('Datos','message',v.id,'access')+btn('Renovar','renew',v.id)+btn('Editar','editSale',v.id)+'</div></article>';

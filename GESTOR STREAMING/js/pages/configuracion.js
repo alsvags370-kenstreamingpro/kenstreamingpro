@@ -9,6 +9,9 @@ function settingsPage(){
   const tokens=Object.keys(template.sample).map(name=>'{'+name+'}').join(', ');
   return '<details class="settings-template"><summary>'+e(template.label)+'</summary>'+
    '<label>Mensaje<textarea name="'+key+'" data-template="'+key+'" rows="6" maxlength="2000" required>'+e(preferences.templates[key])+'</textarea></label>'+
+   (key==='charge'?field('Método de pago',input('chargePaymentMethod',preferences.chargePaymentMethod,'text','maxlength="80"'))+
+    field('Número o cuenta de pago',input('chargePaymentDetail',preferences.chargePaymentDetail,'text','maxlength="160"'))+
+    field('Titular',input('chargePaymentHolder',preferences.chargePaymentHolder,'text','maxlength="120"')):'')+
    '<small>Campos disponibles: '+e(tokens)+'</small>'+
    '<div class="row template-test-actions"><button type="button" data-action="testWhatsAppTemplate" data-id="'+key+'" aria-controls="template-sample-'+key+'" aria-expanded="false">Probar mensaje</button></div>'+
    '<pre id="template-sample-'+key+'" data-template-preview="'+key+'" hidden aria-label="Mensaje de ejemplo"></pre></details>';
@@ -53,8 +56,14 @@ function settingsPage(){
 function updateTemplatePreview(editor){
  const key=editor.dataset.template;
  const brand=editor.form.elements.brand.value;
+ const values={...messageTemplates[key].sample};
+ if(key==='charge'){
+  values.datos_pago=chargePaymentText(Object.fromEntries(new FormData(editor.form)));
+  values.correo_invitacion=values.correo;
+  if(!values.datos_pago)values.datos_pago='';
+ }
  editor.closest('.settings-template').querySelector('[data-template-preview]').textContent=
-  signedMessage(formatTemplate(editor.value,messageTemplates[key].sample),brand);
+  signedMessage(formatTemplate(editor.value,values).replace(/\n[\t ]*\n(?:[\t ]*\n)+/g,'\n\n'),brand);
 }
 function fitTemplateEditor(editor){
  editor.style.height='auto';

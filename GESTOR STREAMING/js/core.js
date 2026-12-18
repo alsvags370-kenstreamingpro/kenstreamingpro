@@ -161,11 +161,12 @@ const privateValue=(key,value)=>hideField(key)?maskPrivateText(value,key==='pass
 const displayDate=value=>hideField('time')?'**/**/****':dateText(value);
 const displayMoney=(value,currency)=>hideField('amount')?(({USD:'$',EUR:'€',PEN:'S/'})[currency]||currency||'S/')+' xx.xx':money(value,currency);
 const defaultPreferences={currency:'PEN',country:'+51',membershipDays:30,clientWarning:3,providerWarning:5,backupReminderDays:7};
+const previousChargeTemplate='¡Hola {cliente}! Te escribimos para recordarte que tu servicio de *{plataforma}* ({perfil}) {aviso}.\n{saldo}\n¿Deseas continuar con tu servicio?';
 const messageTemplates={
  charge:{
   label:'Cobro al cliente',
-  text:'¡Hola {cliente}! Te escribimos para recordarte que tu servicio de *{plataforma}* ({perfil}) {aviso}.\n{saldo}\n¿Deseas continuar con tu servicio?',
-  sample:{cliente:'Ana',plataforma:'Netflix',perfil:'Perfil 1',aviso:'vence el 30/11/2026',saldo:'El saldo pendiente es de *S/ 12.00*.'}
+  text:'¡Hola, {cliente}! Te escribo por el pago de tu servicio de *{plataforma}*.\n\n*Cuenta:* {correo}\n*Perfil:* {perfil}\n*Período:* {periodo}\n{saldo}\n\n{datos_pago}\n\nCuando hagas el pago, envíame el comprobante por aquí. ¡Gracias!',
+  sample:{cliente:'Ana',plataforma:'Netflix',correo:'ana.ejemplo@correo.com',perfil:'Perfil 2',periodo:'del 01/11/2026 al 30/11/2026',aviso:'vence el 30/11/2026',saldo:'*Saldo pendiente:* S/ 12.00',datos_pago:'*Método de pago:* Yape\n*Número:* 900 000 000\n*Titular:* Tu nombre'}
  },
  renewal:{
   label:'Solicitud de renovación al proveedor',
@@ -225,17 +226,25 @@ function readPreferences(source){
   clientWarning:preferenceNumber(stored.clientWarning,defaultPreferences.clientWarning,0,365),
   providerWarning:preferenceNumber(stored.providerWarning,defaultPreferences.providerWarning,0,365),
   backupReminderDays:preferenceNumber(stored.backupReminderDays,defaultPreferences.backupReminderDays,1,365),
+  chargePaymentMethod:typeof stored.chargePaymentMethod==='string'?stored.chargePaymentMethod.slice(0,80):'',
+  chargePaymentDetail:typeof stored.chargePaymentDetail==='string'?stored.chargePaymentDetail.slice(0,160):'',
+  chargePaymentHolder:typeof stored.chargePaymentHolder==='string'?stored.chargePaymentHolder.slice(0,120):'',
   resetProtection:stored.resetProtection&&typeof stored.resetProtection.salt==='string'&&typeof stored.resetProtection.hash==='string'?stored.resetProtection:null,
   resetLock:stored.resetLock&&typeof stored.resetLock==='object'?stored.resetLock:{fails:0,until:0},
   templates:Object.fromEntries(Object.entries(messageTemplates).map(([key,template])=>{
    const value=stored.templates?.[key];
-   return [key,typeof value==='string'&&value.trim()?value:template.text];
+   return [key,typeof value==='string'&&value.trim()?(key==='charge'&&value===previousChargeTemplate?template.text:value):template.text];
   }))
  };
 }
 let preferences=readPreferences();
 function formatTemplate(text,values){
  return text.replace(/\{([a-z_]+)\}/g,(match,key)=>Object.hasOwn(values,key)?values[key]:match);
+}
+function chargePaymentText({chargePaymentMethod,chargePaymentDetail,chargePaymentHolder}){
+ return [['Método de pago',chargePaymentMethod],['Número o cuenta',chargePaymentDetail],['Titular',chargePaymentHolder]]
+  .map(([label,value])=>[label,String(value||'').trim()]).filter(([,value])=>value)
+  .map(([label,value])=>' *'+label+':* '+value).join('\n').trim();
 }
 function signedMessage(text,brand=preferences.brand){
  const name=brand.trim();
@@ -366,12 +375,13 @@ const cashChartPeriods={
  year:{label:'Año',caption:'Últimos 5 años',count:5,keyLength:4}
 };
 let cashChartPeriod='day';
-const pages=['Dashboard','Clientes','Stock','Servicios','Proveedores','Pagos','Plataforma','Configuración'];
-const dockLabels=['Inicio','Clies.','Stock','Serv.','Prov.','Pagos','Plat.','Ajustes'];
+const pages=['Dashboard','Clientes','Agenda','Stock','Servicios','Proveedores','Pagos','Plataforma','Configuración'];
+const dockLabels=['Inicio','Clies.','Agenda','Stock','Serv.','Prov.','Pagos','Plat.','Ajustes'];
 const svgIcon=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
 const icons=[
  svgIcon('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
  svgIcon('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4.6a3.2 3.2 0 0 1 0 6.2M18 14.3c1.8.8 3 2.5 3 5.7"/>'),
+ svgIcon('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 2v4m10-4v4M3 9h18m-13 4h3m3 0h3m-9 4h3"/>'),
  svgIcon('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>'),
  svgIcon('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>'),
  svgIcon('<path d="M2 6h11v10H2z"/><path d="M13 9h4l4 3v4h-8z"/><circle cx="6.5" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>'),
@@ -435,14 +445,14 @@ function yapeCopyIcon(number){
  const action=' data-action="copy" data-id="'+e(number)+'"';
  return '<button type="button" class="yape-copy"'+action+' title="Copiar n&#250;mero de Yape" aria-label="Copiar n&#250;mero de Yape"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAAAjVBMVEUAAAD///////////////////////////////////////+LPZkQy7T48/nx5/LFnsyZVqahYq2SSZ/iz+XNqtPh+fa3hr++ksaobrPTttku0b3q2+ul6+Pbw98fzrlM2Mewermvernw/Pvp2+x44tVp39DD8uyW6N+H5drS9fG07+il7OPTt9la3Mw91cJnqFFrAAAACnRSTlMA79+fIM+/UEAww3ZB3gAAAoJJREFUWMPt2Etv4jAUBeAMFErvsR3bcd4J4Vno8///vLlOqVjMZmJnpFn0LAAh8encGzkSScZslgsKzGr5mHznYU1RWTx8OU+/KDK/nsY+7ERLvtOCZsg6SR5plmyS5TzQMlnNAy0Smik/0DzQ80cjxNDlkVA+iK80XRSUc5vvXGIgdu55Doe6cait4Gy3YgiHBt/jJb/y2/UixCEYYmB4EdvDVjR+W10olPuR8q4Z2LiKCOjgoeacX7iQ4LwGj8ZrPr8JkX92Zw+9BEMnP9rplJ/HQg0FQ7n/+fXUNJ8e6sIhuoh7TlFn7e6cKQY68JJGZnilKOhZfBzy17e3nDhRjbp/dodsexUDyZayouYPKWDbMKhVWSkd9gAUO3oPNxlyWskKsMh2wF6jVtDKIZsAyV4S1QAVsNxFGhRUIi1QKq2n7ChDSbRDlYFLwcivsVLAwE5adu0hC7dD5tEMhl0PoTrSFKhCxhi4EPF0vRtdhozithMg5YEddO8BjXaHnt2KhyNKrfx7qEbBGAr/ywwgAyU1agftKpgJjXZwPBH6FJU0QAloC+1N8DcTIIN9CUA63FJoaF6PM1U96axpABoVSQBpZQ2vXgUd2hRIjd9sW/oGBRSftt6VRVWVkyDKjgrIbuf1XcNY3KInQRwHK1tX3AVYU5TuXU6EpMFdgHbvRxmyI5neipjCHWWLOvAO2Y/M3mXy5lIYlALWoqJ7wiB2SmVRx0IKSP3Jl7FQhYJI80skpADlp1OxUI89Hf10sVANk1oYioYUOFrFQ9Qbnf5xxf6rf0c/0FzQYh5nNd8jjc08ED/WWs/hLGZ7EDXnozHuFHnl1tznlsflKng7y81I/AaRjtxLM7lhlAAAAABJRU5ErkJggg==" width="38" height="38" alt=""></button>';
 }
-function contactButton(c){
+function contactButton(c,agenda=false){
  const contact=c.contact||'';
  const validPhone=/^\+[1-9]\d{7,14}$/.test(contact);
  const validHandle=/^@[a-zA-Z0-9_]{5,32}$/.test(contact);
   const whatsapp=c.channel==='WhatsApp'?whatsappPhone(contact):'';
   if(whatsapp)return whatsappContactIcon(whatsapp);
- if(c.channel==='Telegram'&&(validPhone||validHandle))return btn(privateValue('contact',contact),'openLink','https://t.me/'+(validHandle?contact.slice(1):contact),'','contact-button');
- return '<small>'+e(privateValue('contact',contact)||'Sin contacto')+'</small>';
+ if(c.channel==='Telegram'&&(validPhone||validHandle))return btn(agenda?'Telegram':privateValue('contact',contact),'openLink','https://t.me/'+(validHandle?contact.slice(1):contact),'','contact-button');
+ return agenda?'':'<small>'+e(privateValue('contact',contact)||'Sin contacto')+'</small>';
 }
 const comboSiblings=v=>v.comboId?db.sales.filter(x=>x.comboId===v.comboId&&x.id!==v.id&&!x.closed):[];
 function clientMatches(v,query){
@@ -1324,6 +1334,14 @@ function contactFields(c={}){
  field('<span data-contact-label>'+hint+'</span>',input('contact',c.contact,'text','autocomplete="off" inputmode="'+(channel==='Telegram'?'text':'tel')+'" placeholder="'+(channel==='Telegram'?'@usuario':'+51…')+'"'))+'</div>'+
  field('Nota del cliente',input('clientNote',c.note||'','text','maxlength="200"'),true)+'<label class="wide platform-reset"><input type="checkbox" name="flagged"'+(c.flagged?' checked':'')+'> Cliente moroso / lista negra</label>';
 }
+function saleContactFields(draft={}){
+ const selected=client(draft.savedClient);
+ const picker=db.clients.length?field('Cliente guardado',select('savedClient',[
+  opt('','Nuevo cliente',draft.savedClient),
+  ...agendaClients().map(c=>opt(c.id,[privateValue('name',c.name),privateValue('contact',c.contact)].filter(Boolean).join(' · '),draft.savedClient))
+ ]),true):'';
+ return picker+contactFields(selected||draft);
+}
 function normalize(channel,value){
  const v=(value||'').trim();if(!v)return '';
  if(channel==='Telegram'&&/^@[a-zA-Z0-9_]{5,32}$/.test(v))return v;
@@ -1673,7 +1691,7 @@ function sellComboDialog(firstAccount,firstSlot,customerDraft){
  }).join('');
  show('Vender combo','<fieldset class="wide sale-group"><legend>Cupos incluidos (elige 2 o más)</legend><div class="wide" style="max-height:220px;overflow:auto">'+list+'</div></fieldset>'+
   (options.some(([a])=>a.mode==='Por invitación')?field('Correo del cliente para los cupos por invitación',input('inviteEmail',customerDraft?.inviteEmail,'email'),true):'')+
-  group('Cliente',contactFields(customerDraft&&{...customerDraft,note:customerDraft.clientNote}),3)+
+  group('Cliente',saleContactFields(customerDraft&&{...customerDraft,note:customerDraft.clientNote}),3)+
   group('Pago',field('Precio total del combo',input('price','','number',positive))+currencyField(preferences.currency)+field('Pago recibido',input('paid',0,'number',positive)))+
   group('Vencimiento general',period(future(preferences.membershipDays)))+
   '<small class="wide">Cada cupo sin fecha propia usará el vencimiento general.</small>',
@@ -1688,7 +1706,7 @@ function sellComboDialog(firstAccount,firstSlot,customerDraft){
   if(!f.name.trim())throw Error('Escribe el nombre del cliente.');
   const expirations=chosen.map(([a,s])=>end(f[dateKey(a,s)]||f.date));
   if(expirations.some(date=>!Number.isFinite(date)))throw Error('Revisa las fechas de vencimiento.');
-   const customer=saveClient({...f,contact});
+   const customer=client(f.savedClient)||saveClient({...f,contact});
   const comboId=uid();
   const n=chosen.length;
   const base=Math.floor(price/n*100)/100;
@@ -1737,7 +1755,7 @@ function saleForm(a,s,v){
   : field('Perfil para WhatsApp (opcional)',input('profile',v?(v.accessProfile??s.name):'','text','placeholder="Dejar vacío para omitir"'))+field('PIN',input('pin',s.pin));
  const payment=field('Precio acordado',input('price',v?.price??a.suggested??0,'number',positive))+currencyField(v?.currency||preferences.currency)+field('Pago recibido',input('paid',0,'number',positive));
  const body='<p class="wide sale-context"><strong>'+e(a.service)+'</strong> · '+e(s.name)+(a.down?' · <span class="badge bad">Cuenta caída</span>':'')+'</p>'+
-  group('Cliente',contactFields(c),3)+group(invitation?'Invitación':'Perfil',stock+profile)+group('Pago',payment,'pay')+
+  group('Cliente',v?contactFields(c):saleContactFields(),3)+group(invitation?'Invitación':'Perfil',stock+profile)+group('Pago',payment,'pay')+
   group('Vencimiento',period(expiry))+
   '<details class="wide sale-note"'+(v?.note?' open':'')+'><summary>Nota de la membresía</summary>'+field('Nota',note(v?.note))+'</details>';
  const buttons=(v?btn('Liberar perfil','release',v.id,'','danger'):btn('Agregar más cuentas','sellCombo',a.id,s.id))+'<button type="submit" value="save">Solo guardar</button>';
@@ -1752,7 +1770,7 @@ function saleForm(a,s,v){
  if(already&&v.currency!==f.currency)throw Error('La moneda no se puede cambiar después de registrar un pago.');
  const contact=normalize(f.channel,f.contact);if(!f.name.trim())throw Error('Escribe el nombre del cliente.');
  if(!v&&(!a||!s||!slotInStock(a,s)||account(a.id)!==a))throw Error('El cupo ya no está disponible.');
- const selected=client(v?.client);
+ const selected=client(f.savedClient)||client(v?.client);
  const customer=saveClient({...f,contact},selected);
  const record=v||{id:uid(),account:a.id,slot:s.id,created:Date.now()};
  const emailChanged=invitation&&v&&f.inviteEmail!==v.inviteEmail;
@@ -1870,8 +1888,12 @@ function message(v,kind){
  let key='access';
  if(kind==='charge'){
   key='charge';
+  values.correo=a.mode==='Por invitación'?(v.inviteEmail||'Sin correo'):a.email||'Sin usuario';
+  values.perfil=a.mode==='Por invitación'?'':(v.accessProfile??s.name);
+  values.periodo=v.start?'del '+dateText(v.start)+' al '+date:'hasta el '+date;
+  values.datos_pago=chargePaymentText(preferences);
   values.aviso=v.expires<=Date.now()?'venció el '+date:d===0?'vence hoy ('+date+')':'vence el '+date+' ('+d+' '+(d===1?'día restante':'días restantes')+')';
-  values.saldo=due(v)>0?'El saldo pendiente es de *'+money(due(v),v.currency)+'*.':'El valor de referencia para renovar es de *'+money(v.price,v.currency)+'*.';
+  values.saldo=due(v)>0?'*Saldo pendiente:* '+money(due(v),v.currency):'*Valor de referencia para renovar:* '+money(v.price,v.currency);
  }else if(kind==='renew')key='clientRenewal';
  else if(a.mode==='Por invitación'){
   if(!v.invited){notify('Confirma primero que enviaste la invitación.');return}
@@ -1894,7 +1916,7 @@ function message(v,kind){
    }).join('\n');
   }
  }
- const text=formatTemplate(template,values);
+ const text=formatTemplate(template,values).replace(/\n[\t ]*\n(?:[\t ]*\n)+/g,'\n\n');
  let url='';
  if(c.channel==='WhatsApp'){
    const phone=whatsappPhone(c.contact);
@@ -1944,6 +1966,16 @@ document.addEventListener('click',ev=>{
  case 'platform':platform=id;render();break;
  case 'openPlatformAccounts':
    location.href=pageFiles.Servicios+'?serviceView=Cuentas&platform='+encodeURIComponent(id);break;
+ case 'openAgendaMembership':{
+  const membership=sale(id);
+  if(!membership||membership.closed)break;
+  page='Clientes';clientView='Membresías';clientFilter='all';onlyFlagged=false;platform='';term='';
+  render();
+  const card=$('#clientResults [data-membership-id="'+CSS.escape(id)+'"]');
+  card?.focus({preventScroll:true});
+  card?.scrollIntoView({block:'center'});
+  break;
+ }
  case 'serviceView':serviceView=id;platform='';render();break;
  case 'clientView':clientView=id;render();break;
  case 'dashboardRankingView':dashboardRankingView=id;render();break;
@@ -2095,6 +2127,9 @@ document.addEventListener('submit',ev=>{
    timeZone:dateZone(fields.dateCountry,fields.dateTimeZone),membershipDays:+fields.membershipDays,
    privacyActive:preferences.privacyActive&&hiddenFields.length>0,hiddenFields,
    clientWarning:+fields.clientWarning,providerWarning:+fields.providerWarning,
+   chargePaymentMethod:fields.chargePaymentMethod.trim().slice(0,80),
+   chargePaymentDetail:fields.chargePaymentDetail.trim().slice(0,160),
+   chargePaymentHolder:fields.chargePaymentHolder.trim().slice(0,120),
    backupReminderDays:preferenceNumber(fields.backupReminderDays,preferences.backupReminderDays,1,365),templates});
   notify('Configuración guardada.');
  }catch{notify('No se pudo guardar la configuración en este navegador.')}
@@ -2114,15 +2149,27 @@ document.addEventListener('input',ev=>{
   if(typeof updateTemplatePreview==='function')updateTemplatePreview(t);
  }
  if(t.name==='brand'&&t.form?.id==='settingsForm'&&typeof updateTemplatePreview==='function')t.form.querySelectorAll('[data-template]').forEach(updateTemplatePreview);
+ if(t.name?.startsWith('chargePayment')&&t.form?.id==='settingsForm')updateTemplatePreview(t.form.elements.charge);
  if(t.id==='search'&&typeof refreshClientResults==='function'){term=t.value;refreshClientResults()}
  if(t.id==='stockSearch'&&typeof refreshStockResults==='function'){term=t.value;refreshStockResults()}
  if(t.id==='servicesSearch'&&typeof refreshServicesResults==='function'){term=t.value;refreshServicesResults()}
  if(t.id==='providersSearch'&&typeof refreshProvidersResults==='function'){term=t.value;refreshProvidersResults()}
+ if(t.id==='agendaSearch'){term=t.value;const results=$('#agendaResults');if(results)results.innerHTML=agendaResults(term)}
  if(t.name==='duration'){t.dataset.year='no';setDuration(+t.value)}
 });
 document.addEventListener('change',ev=>{
  if(window.kenAuth?.isLocked)return;
  const t=ev.target;
+ if(t.name==='savedClient'){
+  const c=client(t.value);
+  const fields=t.form.elements;
+  fields.name.value=c?.name||'';
+  fields.channel.value=c?.channel==='Telegram'?'Telegram':'WhatsApp';
+  fields.contact.value=c?.contact||'';
+  fields.clientNote.value=c?.note||'';
+  fields.flagged.checked=!!c?.flagged;
+  fields.channel.dispatchEvent(new Event('change',{bubbles:true}));
+ }
  if(t.name==='channel'){
   const fields=t.closest('.client-contact-fields');
   if(fields){

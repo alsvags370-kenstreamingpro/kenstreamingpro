@@ -1113,7 +1113,7 @@ dialog header h2{background:linear-gradient(90deg,#12203a,#2456d7);-webkit-backg
   width:min(calc(100% - 16px),440px);height:56px;padding:0 14px;
   display:flex;align-items:center;justify-content:space-around;z-index:1;
   filter:drop-shadow(0 8px 18px #0e1a3552);
-  --cx:calc(14px + (var(--idx,0) + .5) * ((100% - 28px) / 8));
+  --cx:calc(14px + (var(--idx,0) + .5) * ((100% - 28px) / 9));
  }
  .mobile-dock-bg{
   position:absolute;inset:0;border-radius:22px;overflow:hidden;
@@ -1143,12 +1143,13 @@ dialog header h2{background:linear-gradient(90deg,#12203a,#2456d7);-webkit-backg
  .mobile-dock button.active .dock-icon svg{width:20px;height:20px}
  .mobile-dock button:nth-of-type(1){--dock-c:linear-gradient(135deg,#6a95ff,#2f5fe0)}
  .mobile-dock button:nth-of-type(2){--dock-c:linear-gradient(135deg,#a78bfa,#7c3aed)}
- .mobile-dock button:nth-of-type(3){--dock-c:linear-gradient(135deg,#fbbf24,#e08a06)}
- .mobile-dock button:nth-of-type(4){--dock-c:linear-gradient(135deg,#2dd4bf,#0d9488)}
- .mobile-dock button:nth-of-type(5){--dock-c:linear-gradient(135deg,#fb923c,#ea580c)}
- .mobile-dock button:nth-of-type(6){--dock-c:linear-gradient(135deg,#4ade80,#16a34a)}
- .mobile-dock button:nth-of-type(7){--dock-c:linear-gradient(135deg,#f472b6,#db2777)}
- .mobile-dock button:nth-of-type(8){--dock-c:linear-gradient(135deg,#64748b,#334155)}
+ .mobile-dock button:nth-of-type(3){--dock-c:linear-gradient(135deg,#22d3ee,#0891b2)}
+ .mobile-dock button:nth-of-type(4){--dock-c:linear-gradient(135deg,#fbbf24,#e08a06)}
+ .mobile-dock button:nth-of-type(5){--dock-c:linear-gradient(135deg,#2dd4bf,#0d9488)}
+ .mobile-dock button:nth-of-type(6){--dock-c:linear-gradient(135deg,#fb923c,#ea580c)}
+ .mobile-dock button:nth-of-type(7){--dock-c:linear-gradient(135deg,#4ade80,#16a34a)}
+ .mobile-dock button:nth-of-type(8){--dock-c:linear-gradient(135deg,#f472b6,#db2777)}
+ .mobile-dock button:nth-of-type(9){--dock-c:linear-gradient(135deg,#64748b,#334155)}
  :root[data-theme="dark"] .mobile-dock{
   --dock-top:#233554;--dock-mid:#182337;--dock-bot:#101725;
  }
@@ -1671,4 +1672,22 @@ dialog:has(.platform-name-row) input[type=file]{font-size:12px}
  aside nav .auth-user-info strong{color:#17233c}
  aside nav .auth-user-info small{color:#52617b}
  aside nav .auth-logout-btn{background:#fce9ee;color:#9c2336}
+}
+.agenda-page .toolbar{margin-bottom:8px}
+.agenda-page .agenda-list{display:block;list-style:none;margin:0;padding:0 12px}
+.agenda-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:5px 0}
+.agenda-row+.agenda-row{border-top:1px solid var(--border)}
+.agenda-contact{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.agenda-contact strong{font-size:14px;line-height:1.2}
+.agenda-contact small{font-size:12px;color:var(--muted)}
+.agenda-tools,.agenda-services{display:flex;align-items:center;gap:5px}
+.agenda-services{flex-wrap:wrap;justify-content:flex-end;max-width:112px}
+.agenda-services .platform-icon{width:21px;height:21px;border-radius:5px;font-size:8px}
+.agenda-services .agenda-service-link{display:grid;place-items:center;padding:3px;min-width:27px;min-height:27px;background:none;box-shadow:none}
+.agenda-row :is(.whatsapp-contact,.contact-button){flex-shrink:0;min-height:36px;min-width:36px}
+@media(max-width:420px){
+ .agenda-row{gap:6px}
+ .agenda-tools{gap:3px}
+ .agenda-services{max-width:84px}
+ .agenda-services .agenda-service-link{min-width:24px;min-height:24px}
 }
