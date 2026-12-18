@@ -20,12 +20,71 @@
   let realtimeChannel = null;
   let realtimeUserId = '';
   let pendingRemoteRow = null;
+  let conflictRow = null;
   let localDirty = false;
   let isPersisting = false;
-  let lastLocalUpdatedAt = '';
+  let lastServerUpdatedAt = '';
+  let localRevision = 0;
+  let retryTimer = 0;
+  let retryDelay = 1000;
+  let statusText = 'Supabase: conectando';
   function status(value) {
-    const state = value.includes('sincronizado') ? 'synced' : value.includes('error') || value.includes('revisa') ? 'error' : 'pending';
+    statusText = value;
+    const state = value.includes('sincronizado') ? 'synced' : value.includes('error') || value.includes('revisa') || value.includes('conflicto') ? 'error' : value.includes('guardando') || value.includes('pendiente') || value.includes('cargando') ? 'pending' : 'idle';
     document.documentElement.dataset.cloudSync = state;
+    let indicator = document.getElementById('cloudSyncIndicator');
+    const utilities = document.querySelector('.header-utilities');
+    if (!indicator && utilities) {
+      indicator = document.createElement('span');
+      indicator.id = 'cloudSyncIndicator';
+      indicator.className = 'cloud-sync-indicator';
+      indicator.setAttribute('role', 'status');
+      indicator.setAttribute('aria-live', 'polite');
+      utilities.insertBefore(indicator, utilities.querySelector('.header-clock'));
+    }
+    if (indicator) {
+      const labels = { synced: 'Guardado', pending: 'Guardando…', error: state === 'error' && value.includes('conflicto') ? 'Conflicto' : 'Error al guardar', idle: 'Nube' };
+      indicator.textContent = labels[state];
+      indicator.title = value;
+      indicator.dataset.state = state;
+    }
+  }
+
+  function showConflict(row) {
+    if (!row || !binding || row.owner_id !== binding.userId || row.namespace !== binding.namespace) return;
+    conflictRow = row;
+    pendingRemoteRow = row;
+    clearTimeout(retryTimer); retryTimer = 0;
+    status('Supabase: conflicto con cambios de otro dispositivo');
+    let dialog = document.getElementById('cloud-conflict-dialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'cloud-conflict-dialog';
+      dialog.className = 'admin-auth-dialog cloud-conflict-dialog';
+      dialog.innerHTML = '<form method="dialog"><h2>Hay cambios en otro dispositivo</h2><p>El espacio recibió cambios mientras editabas. Elige qué versión conservar.</p><div class="cloud-conflict-actions"><button type="button" data-conflict-choice="remote">Cargar versión de la nube</button><button type="button" data-conflict-choice="local" class="primary">Conservar mis cambios</button></div></form>';
+      dialog.querySelector('[data-conflict-choice="remote"]').addEventListener('click', async () => {
+        if (!conflictRow || !binding) return;
+        const rowToApply = conflictRow;
+        try {
+          const state = await vault.open(rowToApply.payload, binding.userId, rowToApply.namespace);
+          if (!state || typeof state !== 'object' || !state.database || typeof state.database !== 'object') throw new Error('Los datos de la nube no tienen el formato esperado.');
+          lastServerUpdatedAt = rowToApply.updated_at || '';
+          binding.setLocal(state);
+          localDirty = false; conflictRow = null; pendingRemoteRow = null;
+          dialog.close(); status('Supabase: sincronizado');
+        } catch (error) { console.error('No se pudieron cargar los cambios remotos:', error); status('Supabase: error al cargar cambios remotos'); }
+      });
+      dialog.querySelector('[data-conflict-choice="local"]').addEventListener('click', async () => {
+        if (!conflictRow) return;
+        const button = dialog.querySelector('[data-conflict-choice="local"]');
+        button.disabled = true;
+        try { await persistWorkspace({ allowConflictOverwrite: true }); dialog.close(); }
+        catch (error) { console.error('No se pudieron conservar los cambios locales:', error); }
+        finally { button.disabled = false; }
+      });
+      document.body.appendChild(dialog);
+    }
+    if (!dialog.open) dialog.showModal();
   }
 
   function openAuthDialog() {
@@ -52,26 +111,68 @@
     if (!dialog.open) dialog.showModal();
   }
 
-  async function persistWorkspace() {
+  async function persistWorkspace(options = {}) {
     if (!binding) throw new Error('No se pudo guardar: la conexión de la cuenta todavía no está lista.');
     if (!ready) throw new Error('No se pudo guardar: espera a que termine la sincronización con la nube.');
     const { data: { user }, error: authError } = await client.auth.getUser();
     if (authError) throw authError;
     if (!user) { status('Supabase: inicia sesión para guardar'); throw new Error('Inicia sesión para guardar los datos en la nube.'); }
+    if (conflictRow && !options.allowConflictOverwrite) throw new Error('Hay cambios pendientes de resolver en otro dispositivo.');
     const payload = binding.getLocal();
-    const updatedAt = new Date().toISOString();
-    lastLocalUpdatedAt = updatedAt;
+    const revision = localRevision;
+    const previousVersion = options.allowConflictOverwrite ? conflictRow?.updated_at : lastServerUpdatedAt;
+    const nextTime = Math.max(Date.now(), (Date.parse(previousVersion || '') || 0) + 1);
+    const updatedAt = new Date(nextTime).toISOString();
     isPersisting = true;
     try {
-      const { error } = await client.from(TABLE).upsert({ owner_id: user.id, namespace: binding.namespace, payload, updated_at: updatedAt }, { onConflict: 'owner_id,namespace' });
-      if (error) throw error;
-      localDirty = false;
-      binding.clearLegacy?.();
-      status('Supabase: sincronizado');
+      let result;
+      if (previousVersion) {
+        result = await client.from(TABLE).update({ payload, updated_at: updatedAt })
+          .eq('owner_id', user.id).eq('namespace', binding.namespace).eq('updated_at', previousVersion)
+          .select('owner_id,namespace,payload,updated_at').maybeSingle();
+      } else {
+        result = await client.from(TABLE).upsert({ owner_id: user.id, namespace: binding.namespace, payload, updated_at: updatedAt }, { onConflict: 'owner_id,namespace' })
+          .select('owner_id,namespace,payload,updated_at').maybeSingle();
+      }
+      if (result.error) throw result.error;
+      if (!result.data) {
+        const { data: latest, error: readError } = await client.from(TABLE).select('owner_id,namespace,payload,updated_at')
+          .eq('owner_id', user.id).eq('namespace', binding.namespace).maybeSingle();
+        if (readError) throw readError;
+        if (latest) { showConflict(latest); throw new Error('Conflicto de cambios entre dispositivos.'); }
+        throw new Error('La versión guardada cambió. Reintenta para evitar reemplazar datos.');
+      }
+      lastServerUpdatedAt = result.data.updated_at || updatedAt;
+      if (revision === localRevision) {
+        localDirty = false;
+        binding.clearLegacy?.();
+        retryDelay = 1000;
+        clearTimeout(retryTimer); retryTimer = 0;
+        status('Supabase: sincronizado');
+      } else {
+        localDirty = true;
+        scheduleRetry(0);
+        status('Supabase: cambios pendientes');
+      }
+      conflictRow = null;
     } finally {
       isPersisting = false;
       drainPendingRemote();
     }
+  }
+
+  function scheduleRetry(delay = retryDelay) {
+    clearTimeout(retryTimer);
+    if (!localDirty || !ready || conflictRow) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = 0;
+      persist().catch((error) => {
+        console.error('No se pudo guardar; se volverá a intentar:', error);
+        status('Supabase: error al guardar; reintento pendiente');
+        retryDelay = Math.min(retryDelay * 2, 30000);
+        scheduleRetry(retryDelay);
+      });
+    }, delay);
   }
 
   function persist() {
@@ -104,41 +205,40 @@
       try {
         await vault.requestPassphrase(userId, main);
         const payload = await vault.open(main.payload, userId, main.namespace);
-        const { error: updateError } = await client.from(TABLE).update({ payload, updated_at: new Date().toISOString() })
-          .eq('owner_id', userId).eq('namespace', main.namespace);
+        const migratedAt = new Date(Math.max(Date.now(), (Date.parse(main.updated_at || '') || 0) + 1)).toISOString();
+        const { data: migrated, error: updateError } = await client.from(TABLE).update({ payload, updated_at: migratedAt })
+          .eq('owner_id', userId).eq('namespace', main.namespace).eq('updated_at', main.updated_at)
+          .select('updated_at').maybeSingle();
         if (updateError) throw updateError;
-        main = { ...main, payload };
+        if (!migrated) throw new Error('Los datos cambiaron durante la migración. Vuelve a sincronizar.');
+        main = { ...main, payload, updated_at: migrated.updated_at };
       } finally { vault.clear(); }
     }
 
     if (main) {
       const cloudState = await vault.open(main.payload, userId, main.namespace);
-      const localState = binding.getLocal();
-      const rawLegacy = binding.getLegacyBackup?.();
-      if (rawLegacy) {
-        const namespace = 'migration-backup-manager-' + Date.now();
-        const payload = { state: localState, legacyRaw: rawLegacy || null };
-        const { error: backupError } = await client.from(TABLE).insert({ owner_id: userId, namespace, payload, updated_at: new Date().toISOString() });
-        if (backupError) throw backupError;
-      }
+      // La nube ya tiene la copia autorizada: no volvemos a importar datos heredados del navegador.
       binding.setLocal(cloudState);
       binding.clearLegacy?.();
+      lastServerUpdatedAt = main.updated_at || '';
+      localDirty = false;
       ready = true;
       status('Supabase: sincronizado');
       return;
     }
 
-    const rawLegacy = binding.getLegacyBackup?.();
-    if (rawLegacy) {
-      const namespace = 'migration-backup-manager-' + Date.now();
-      const payload = { legacyRaw: rawLegacy };
-      const { error: backupError } = await client.from(TABLE).insert({ owner_id: userId, namespace, payload, updated_at: new Date().toISOString() });
-      if (backupError) throw backupError;
-    }
     const payload = binding.getLocal();
-    const { error: saveError } = await client.from(TABLE).upsert({ owner_id: userId, namespace: binding.namespace, payload, updated_at: new Date().toISOString() }, { onConflict: 'owner_id,namespace' });
-    if (saveError) throw saveError;
-    binding.clearLegacy?.();
+    const initialAt = new Date().toISOString();
+    const { data: initialRow, error: saveError } = await client.from(TABLE).insert({ owner_id: userId, namespace: binding.namespace, payload, updated_at: initialAt })
+      .select('updated_at').maybeSingle();
+    if (saveError) {
+      const { data: latest, error: readError } = await client.from(TABLE).select('owner_id,namespace,payload,updated_at')
+        .eq('owner_id', userId).eq('namespace', binding.namespace).maybeSingle();
+      if (readError) throw readError;
+      if (latest) { ready = true; showConflict(latest); return; }
+      throw saveError;
+    }
+    lastServerUpdatedAt = initialRow?.updated_at || initialAt;
     ready = true;
     status('Supabase: sincronizado');
   }
@@ -151,17 +251,19 @@
   }
 
   function applyRemoteRow(row) {
-    if (!binding || !ready || !row || row.namespace !== binding.namespace) return;
-    if (row.updated_at && lastLocalUpdatedAt && row.updated_at <= lastLocalUpdatedAt) return;
+    if (!binding || !ready || !row || row.owner_id !== binding.userId || row.namespace !== binding.namespace) return;
+    if (row.updated_at && lastServerUpdatedAt && row.updated_at <= lastServerUpdatedAt) return;
     if (localDirty || isPersisting || saveTimer || document.querySelector('#modal[open]')) {
       if (!pendingRemoteRow || (row.updated_at || '') > (pendingRemoteRow.updated_at || '')) pendingRemoteRow = row;
+      if (localDirty && !isPersisting && !saveTimer) showConflict(row);
       return;
     }
     const userId = binding.userId;
     Promise.resolve(vault.open(row.payload, userId, row.namespace)).then((state) => {
-      if (!binding || !ready || binding.userId !== userId || !state || typeof state !== 'object' || !state.database || typeof state.database !== 'object') return;
-      if (row.updated_at && lastLocalUpdatedAt && row.updated_at <= lastLocalUpdatedAt) return;
-      lastLocalUpdatedAt = row.updated_at || lastLocalUpdatedAt;
+      if (!binding || !ready || binding.userId !== userId || row.owner_id !== userId || !state || typeof state !== 'object' || !state.database || typeof state.database !== 'object') return;
+      if (row.updated_at && lastServerUpdatedAt && row.updated_at <= lastServerUpdatedAt) return;
+      if (localDirty) { showConflict(row); return; }
+      lastServerUpdatedAt = row.updated_at || lastServerUpdatedAt;
       binding.setLocal(state);
       pendingRemoteRow = null;
       document.documentElement.dataset.realtimeSync = 'connected';
@@ -191,7 +293,7 @@
         filter: 'owner_id=eq.' + userId
       }, (change) => {
         if (change.eventType === 'DELETE') return;
-        if (change.new?.namespace === binding?.namespace) applyRemoteRow(change.new);
+        if (realtimeUserId === userId && binding?.userId === userId && change.new?.owner_id === userId && change.new?.namespace === binding?.namespace) applyRemoteRow(change.new);
       })
       .subscribe((state) => {
         if (realtimeUserId !== userId) return;
@@ -209,11 +311,34 @@
   }
 
   function save() {
+    localRevision += 1;
     localDirty = true;
+    status('Supabase: cambios pendientes');
+    if (conflictRow) { showConflict(conflictRow); return; }
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => persist().catch((error) => {
-      console.error('Error al guardar datos:', error); status('Supabase: error al guardar');
-    }), 700);
+    saveTimer = setTimeout(() => {
+      saveTimer = 0;
+      status('Supabase: guardando…');
+      persist().catch((error) => {
+        console.error('Error al guardar datos:', error);
+        if (conflictRow) return;
+        status('Supabase: error al guardar; reintento pendiente');
+        retryDelay = Math.min(retryDelay * 2, 30000);
+        scheduleRetry(retryDelay);
+      });
+    }, 500);
+  }
+  async function flush() {
+    if (!localDirty) return true;
+    if (conflictRow) { showConflict(conflictRow); return false; }
+    clearTimeout(saveTimer); saveTimer = 0;
+    try { await persist(); return !localDirty; }
+    catch (error) {
+      console.error('No se pudieron confirmar los cambios antes de cerrar sesión:', error);
+      status('Supabase: error al guardar; reintento pendiente');
+      scheduleRetry(0);
+      return false;
+    }
   }
   async function bind(options) {
     binding = options;
@@ -230,6 +355,18 @@
     } catch (error) { console.error('Error al sincronizar datos:', error); status('Supabase: revisa la conexión'); }
   }
 
+  async function retry() {
+    if (!binding) return false;
+    const { data: { user }, error } = await client.auth.getUser();
+    if (error) throw error;
+    if (!user) { openAuthDialog(); return false; }
+    binding.userId = user.id;
+    ready = false;
+    status('Supabase: cargando datos…');
+    await bind(binding);
+    return ready;
+  }
+
   client.auth.onAuthStateChange((event, session) => {
     if (!binding) return;
     if (event === 'SIGNED_OUT' || !session?.user) { ready = false; binding.userId = ''; localDirty = false; stopRealtime(); vault.clear(); status('Supabase: iniciar sesión'); return; }
@@ -240,5 +377,13 @@
     }
   });
   document.addEventListener('close', (event) => { if (event.target?.id === 'modal') setTimeout(drainPendingRemote, 0); }, true);
-  window.kenCloud = { client, bind, save, persist, openAuthDialog, isReady: () => ready };
+  status(statusText);
+  document.addEventListener('DOMContentLoaded', () => status(statusText));
+  window.addEventListener('online', () => { if (localDirty && ready && !conflictRow) { retryDelay = 1000; scheduleRetry(0); } });
+  window.addEventListener('beforeunload', (event) => {
+    if (!localDirty || !ready) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+  window.kenCloud = { client, bind, save, persist, flush, retry, openAuthDialog, isReady: () => ready };
 })();

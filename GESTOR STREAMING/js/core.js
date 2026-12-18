@@ -218,11 +218,7 @@ function dateZone(country,requested){
  return zones.find(([zone])=>zone===requested)?.[0]||zones[0]?.[0]||'';
 }
 function readPreferences(source){
- let stored=source;
- if(!stored){
-  stored={};
-  try{stored=JSON.parse(localStorage.getItem(settingsKey))||{}}catch{}
- }
+ const stored=source&&typeof source==='object'?source:{};
  const dateCountry=Object.hasOwn(countryZones,stored.dateCountry)?stored.dateCountry:'';
  return {
   dateCountry,timeZone:dateZone(dateCountry,stored.timeZone),
@@ -342,21 +338,9 @@ function sanitizeDatabase(raw){
  raw.expenses=raw.expenses.filter(x=>accounts.has(x.account));
  return raw;
 }
-let invalidLegacyDatabase=null;
 function loadDatabase(){
  if(window.kenAuth?.isLocked)return emptyDatabase();
- let text=null;
- try{text=localStorage.getItem(storageKey)}catch{}
- if(text===null)return new URLSearchParams(location.search).has('demo')?demoDatabase():emptyDatabase();
- try{
-  const raw=JSON.parse(text);
-  if(raw===null||typeof raw!=='object'||Array.isArray(raw))throw Error('formato');
-  for(const key of Object.keys(emptyDatabase()))if(!Array.isArray(raw[key]))raw[key]=[];
-  return sanitizeDatabase(raw);
- }catch{
-  invalidLegacyDatabase=text;
-  return emptyDatabase();
- }
+ return new URLSearchParams(location.search).has('demo')?demoDatabase():emptyDatabase();
 }
 db=loadDatabase();
 const pageFiles = {
@@ -2077,9 +2061,29 @@ document.addEventListener('click',ev=>{
  const {action,id,extra}=b.dataset;
  try{switch(action){
  case 'retryLoad':location.reload();break;
+ case 'retryCloud':{
+  const button=b;
+  button.disabled=true;
+  button.textContent='Reintentando…';
+  Promise.resolve(window.kenCloud?.retry?.()).then(ready=>{
+   if(ready){location.reload();return}
+   button.disabled=false;
+   button.textContent='Reintentar';
+  }).catch(error=>{
+   console.error('No se pudo reintentar la carga:',error);
+   button.disabled=false;
+   button.textContent='Reintentar';
+  });
+  break;
+ }
  case 'mobileMenu':setMobileMenu(true);$('.drawer-close').focus();break;
  case 'closeMobileMenu':setMobileMenu(false);$('#mobileMenu').focus();break;
- case 'logout':window.kenAuth?.logout();break;
+ case 'logout':
+  Promise.resolve(window.kenCloud?.flush?.()??true).then(saved=>{
+   if(saved)window.kenAuth?.logout();
+   else notify('No se cerró la sesión: hay cambios sin confirmar en Supabase. Resuelve el conflicto o espera la sincronización.');
+  }).catch(error=>{console.error(error);notify('No se cerró la sesión porque no se confirmaron los cambios.')});
+  break;
  case 'page':setMobileMenu(false);if($('#modal').open)close();navigatePage(id);break;
  case 'platform':platform=id;render();break;
  case 'openPlatformAccounts':
@@ -2353,20 +2357,9 @@ document.addEventListener('DOMContentLoaded',async()=>{
   namespace:'manager',
   userId:window.kenAuth.validatedAuthUserId,
   getLocal:()=>({database:db,preferences}),
-  getLegacyBackup:()=>{
-   const legacy={};
-   try{
-    const database=localStorage.getItem(storageKey);
-    const storedPreferences=localStorage.getItem(settingsKey);
-    if(database!==null)legacy.database=database;
-    if(storedPreferences!==null)legacy.preferences=storedPreferences;
-   }catch{}
-   return Object.keys(legacy).length?JSON.stringify(legacy):invalidLegacyDatabase;
-  },
   clearLegacy:()=>{
    for(const key of [storageKey,settingsKey,lastBackupExportKey,backupReminderStartKey,resetKeyStore,resetLockStore])localStorage.removeItem(key);
    for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(storageKey+'-corrupto-'))localStorage.removeItem(key)}
-   invalidLegacyDatabase=null;
   },
   setLocal:value=>{
    if(!value||typeof value!=='object'||!value.database||typeof value.database!=='object')return;
@@ -2382,7 +2375,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  });
  if(!window.kenCloud?.isReady?.()){
   const main=$('#main');
-  if(main)main.innerHTML='<article class="card"><h2>No se pudieron cargar los datos</h2><p>No se pudo conectar con Supabase. No se muestran copias locales. Revisa tu sesión y vuelve a cargar.</p></article>';
+  if(main)main.innerHTML='<article class="card startup-error"><h2>No se pudieron cargar los datos</h2><p>No se pudo conectar con Supabase. No se muestran copias locales ni se reemplaza el contenido de la nube. Revisa tu conexión e inténtalo de nuevo.</p><button type="button" class="primary" data-action="retryCloud">Reintentar</button></article>';
   return;
  }
  try{await ensurePageModule(page)}catch(error){console.error(error);notify(error.message||'No se pudo cargar la sección')}

@@ -1656,6 +1656,13 @@ dialog:has(.platform-name-row) input[type=file]{font-size:12px}
 }
 .header-utilities{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
 .header-utilities .header-clock,.header-utilities .header-privacy{margin:0}
+.cloud-sync-indicator{flex:none;max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 6px;border:1px solid #ffffff30;border-radius:999px;background:#ffffff12;color:#d6e6ff;font-size:9px;line-height:1.2;text-align:center}
+.cloud-sync-indicator[data-state="synced"]{color:#bbf7d0;border-color:#86efac55}
+.cloud-sync-indicator[data-state="pending"]{color:#fde68a;border-color:#fcd34d55}
+.cloud-sync-indicator[data-state="error"]{color:#fecaca;border-color:#fca5a555}
+.cloud-conflict-dialog{max-width:min(440px,calc(100vw - 28px))}
+.cloud-conflict-actions{display:grid;gap:10px;margin-top:18px}
+.cloud-conflict-actions button{min-height:44px}
 @media(min-width:761px){
  aside .header-utilities{margin:0 0 10px}
  aside .header-utilities .header-clock{display:flex;align-items:center;gap:6px}
