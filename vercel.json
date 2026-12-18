@@ -5,6 +5,14 @@
       "destination": "/accesos.html"
     },
     {
+      "source": "/accesos/dashboard",
+      "destination": "/GESTOR%20STREAMING/dashboard.html"
+    },
+    {
+      "source": "/accesos/:asset*",
+      "destination": "/GESTOR%20STREAMING/:asset*"
+    },
+    {
       "source": "/css/:asset*",
       "destination": "/GESTOR%20STREAMING/css/:asset*"
     },
