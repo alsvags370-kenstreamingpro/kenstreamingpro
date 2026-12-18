@@ -1730,3 +1730,11 @@ body.mobile-menu-open{overflow:hidden}
  aside nav .nav-icon{width:34px;height:34px;border-radius:10px}
  aside nav .drawer-close{width:44px;min-height:44px;border-radius:12px;font-size:25px}
 }
+@media(min-width:761px) and (max-width:1090px){
+ :root{--rail-width:190px}
+ aside{padding:18px 10px}
+ aside h2{justify-content:flex-start;margin:0 4px 18px}
+ aside .brand-label{display:inline}
+ aside nav button{display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:42px;padding:7px 9px;font-size:12px;line-height:1.2;text-align:left}
+ aside nav .nav-icon{width:24px;height:24px}
+}
