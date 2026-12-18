@@ -45,11 +45,16 @@
   form.addEventListener('submit', async (event) => {
     event.preventDefault(); banner.hidden = true;
     const submit = form.querySelector('[type="submit"]'); submit.disabled = true;
-    const result = await window.kenAuth.loginWithCredentials(document.getElementById('emailInput').value, passInput.value);
-    if (result.ok) { location.replace(destination); return; }
-    showBanner('bad', result.reason === 'license-unavailable'
-      ? 'No se pudo validar tu cuenta en este momento. Inténtalo de nuevo.'
-      : 'Correo o contraseña incorrectos. Verifica los datos ingresados.');
-    submit.disabled = false;
+    try {
+      const result = await window.kenAuth.loginWithCredentials(document.getElementById('emailInput').value, passInput.value);
+      if (result.ok) { location.replace(destination); return; }
+      showBanner('bad', result.reason === 'license-unavailable'
+        ? 'No se pudo validar tu cuenta en este momento. Inténtalo de nuevo.'
+        : 'Correo o contraseña incorrectos. Verifica los datos ingresados.');
+    } catch {
+      showBanner('warn', 'No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.');
+    } finally {
+      submit.disabled = false;
+    }
   });
 })();
