@@ -54,7 +54,9 @@
     const file = location.pathname.split('/').pop() || 'dashboard.html';
     const params = new URLSearchParams();
     if (reason) params.set('reason', reason);
-    if (file && file !== 'login.html' && file !== 'index.html' && file !== 'accesos' && file !== 'accesos.html') {
+    if (location.pathname === '/accesos/dashboard') {
+      params.set('next', '/accesos/dashboard' + location.search);
+    } else if (file && file !== 'login.html' && file !== 'index.html' && file !== 'accesos' && file !== 'accesos.html') {
       params.set('next', file + location.search);
     }
     const qs = params.toString();
