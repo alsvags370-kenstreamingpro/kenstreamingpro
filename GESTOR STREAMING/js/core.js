@@ -270,8 +270,7 @@ function savePreferences(next,refresh=true){
  currency=next.currency;
  window.kenCloud?.save();
  if(zoneChanged){
-  calendarDay=dateLocal(Date.now());
-  calendarMonth=calendarDay.slice(0,7);
+  window.resetClientCalendar?.();
   updateHeaderClock();
  }
  if(refresh)render();
@@ -1358,7 +1357,7 @@ function resetDataDialog(){
 function backupMenu(){
  show('Respaldo y Excel','<p class="wide">Exporta un respaldo cifrado para trasladar o restaurar tus datos en StreamDesk.</p>'+
   '<p class="wide">Descarga el Excel para trabajar con tus datos fuera del panel. Incluye credenciales y datos de pago sin cifrar. Guárdalo en un lugar privado.</p>',null,null,
-  btn('Exportar respaldo','exportBackup','','','primary')+btn('Restaurar respaldo','restoreBackup')+
+  btn('Exportar respaldo','exportBackup','','','primary')+btn('Importar respaldo','restoreBackup')+
   btn('Descargar Excel','exportExcel'),false);
 }
 function exportBackupDialog(){
@@ -1389,34 +1388,35 @@ function exportBackupDialog(){
   });
 }
 function restoreBackupDialog(){
- show('Restaurar respaldo','<p class="wide">El respaldo reemplazará los datos actuales de este panel. Si deseas conservarlos, exporta antes una copia.</p>'+
+ show('Importar respaldo','<p class="wide">El archivo importará y reemplazará los datos actuales de este panel. Si deseas conservarlos, exporta antes una copia.</p>'+
   field('Archivo de respaldo',input('backupFile','','file','required accept=".json,application/json"'),true)+
-  field('Contraseña de respaldo',input('password','','password','required autocomplete="current-password"'),true),'Verificar y restaurar',async(f,form,submitter)=>{
+  field('Contraseña de respaldo',input('password','','password','required autocomplete="current-password"'),true),'Verificar e importar',async(f,form,submitter)=>{
    if(!f.backupFile?.size||f.backupFile.size>backupLimit)throw Error('Selecciona un archivo de respaldo de hasta 16 MB.');
    submitter.disabled=true;
    try{
     const snapshot=await readBackup(await f.backupFile.text(),f.password);
     if(!form.isConnected||!$('#modal').open)return;
-    const confirmed=confirm('¿Reemplazar los datos actuales con este respaldo? Se cargarán '+snapshot.accounts.length+' cuentas, '+snapshot.clients.length+' clientes y '+snapshot.sales.length+' registros de venta.');
+    const confirmed=confirm('¿Importar y reemplazar los datos actuales? Se cargarán '+snapshot.accounts.length+' cuentas, '+snapshot.clients.length+' clientes y '+snapshot.sales.length+' registros de venta.');
     if(!confirmed)return;
     if(!window.kenCloud?.isReady?.())throw Error('La nube todavía no está lista. No se reemplazaron los datos; espera a que termine la carga e inténtalo de nuevo.');
     const previousDb=db,previousPreferences=preferences,previousCurrency=currency;
-    const restoredPrefs=snapshot.preferences;
-    delete snapshot.preferences;
-    db=sanitizeDatabase(snapshot);
-    if(restoredPrefs&&typeof restoredPrefs==='object'&&!Array.isArray(restoredPrefs)){
-     preferences=readPreferences(restoredPrefs);currency=preferences.currency;
-     calendarDay=dateLocal(Date.now());calendarMonth=calendarDay.slice(0,7);updateHeaderClock();
-    }
     try{
+     const restoredPrefs=snapshot.preferences;
+     delete snapshot.preferences;
+     db=sanitizeDatabase(snapshot);
+     if(restoredPrefs&&typeof restoredPrefs==='object'&&!Array.isArray(restoredPrefs)){
+      preferences=readPreferences(restoredPrefs);currency=preferences.currency;
+      window.resetClientCalendar?.();updateHeaderClock();
+     }
      await window.kenCloud.persist();
     }catch(error){
-     db=previousDb;preferences=previousPreferences;currency=previousCurrency;render();
+     db=previousDb;preferences=previousPreferences;currency=previousCurrency;
+     window.resetClientCalendar?.();updateHeaderClock();render();
      throw Error('No se guardó el respaldo en la nube y se conservaron los datos anteriores. '+(error?.message||''));
     }
     close();
     render();
-    notify('Respaldo restaurado.');
+    notify('Respaldo importado y guardado en la nube.');
    }finally{submitter.disabled=false}
   });
 }

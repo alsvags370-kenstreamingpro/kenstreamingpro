@@ -30,6 +30,7 @@ function clientsPage(){
 }
 let calendarMonth=dateLocal(Date.now()).slice(0,7);
 let calendarDay=dateLocal(Date.now());
+window.resetClientCalendar=()=>{calendarDay=dateLocal(Date.now());calendarMonth=calendarDay.slice(0,7)};
 function calendarEvents(){
  const map={};
  for(const v of active()){
