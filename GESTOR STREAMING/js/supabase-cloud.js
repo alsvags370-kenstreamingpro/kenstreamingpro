@@ -16,6 +16,7 @@
   let saveTimer = 0;
   let busy = false;
   let ready = false;
+  let persistQueue = Promise.resolve();
   function status(value) {
     const state = value.includes('sincronizado') ? 'synced' : value.includes('error') || value.includes('revisa') ? 'error' : 'pending';
     document.documentElement.dataset.cloudSync = state;
@@ -45,16 +46,25 @@
     if (!dialog.open) dialog.showModal();
   }
 
-  async function persist() {
-    if (!binding) return;
+  async function persistWorkspace() {
+    if (!binding) throw new Error('No se pudo guardar: la conexión de la cuenta todavía no está lista.');
+    if (!ready) throw new Error('No se pudo guardar: espera a que termine la sincronización con la nube.');
     const { data: { user }, error: authError } = await client.auth.getUser();
     if (authError) throw authError;
-    if (!user) { status('Supabase: inicia sesión para guardar'); return; }
+    if (!user) { status('Supabase: inicia sesión para guardar'); throw new Error('Inicia sesión para guardar los datos en la nube.'); }
     const payload = binding.getLocal();
     const { error } = await client.from(TABLE).upsert({ owner_id: user.id, namespace: binding.namespace, payload, updated_at: new Date().toISOString() }, { onConflict: 'owner_id,namespace' });
     if (error) throw error;
     binding.clearLegacy?.();
     status('Supabase: sincronizado');
+  }
+
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    const pending = persistQueue.then(persistWorkspace);
+    persistQueue = pending.catch(() => {});
+    return pending;
   }
 
   async function syncOnce() {
@@ -68,30 +78,29 @@
       binding.userId = userId;
     }
     status('Supabase: cargando datos…');
-    const { data: rows, error } = await client.from(TABLE).select('namespace,payload,updated_at').eq('owner_id', userId);
+    const { data: workspaceRow, error } = await client.from(TABLE)
+      .select('namespace,payload,updated_at')
+      .eq('owner_id', userId)
+      .eq('namespace', binding.namespace)
+      .maybeSingle();
     if (error) throw error;
-    const encryptedSample = rows.find((row) => vault.isEncrypted(row.payload));
-    let plainRows = rows;
-    if (encryptedSample) {
+    let main = workspaceRow;
+    if (main && vault.isEncrypted(main.payload)) {
       try {
-        await vault.requestPassphrase(userId, encryptedSample);
-        // Decrypt every row before writing any of them, so a wrong phrase never causes a partial conversion.
-        plainRows = await Promise.all(rows.map(async (row) => ({ ...row, payload: await vault.open(row.payload, userId, row.namespace) })));
-        await Promise.all(rows.filter((row) => vault.isEncrypted(row.payload)).map(async (row) => {
-          const plain = plainRows.find((candidate) => candidate.namespace === row.namespace);
-          const { error: updateError } = await client.from(TABLE).update({ payload: plain.payload, updated_at: new Date().toISOString() })
-            .eq('owner_id', userId).eq('namespace', row.namespace);
-          if (updateError) throw updateError;
-        }));
+        await vault.requestPassphrase(userId, main);
+        const payload = await vault.open(main.payload, userId, main.namespace);
+        const { error: updateError } = await client.from(TABLE).update({ payload, updated_at: new Date().toISOString() })
+          .eq('owner_id', userId).eq('namespace', main.namespace);
+        if (updateError) throw updateError;
+        main = { ...main, payload };
       } finally { vault.clear(); }
     }
-    const main = plainRows.find((row) => row.namespace === binding.namespace);
 
     if (main) {
       const cloudState = await vault.open(main.payload, userId, main.namespace);
       const localState = binding.getLocal();
       const rawLegacy = binding.getLegacyBackup?.();
-      if (rawLegacy || JSON.stringify(localState) !== JSON.stringify(cloudState)) {
+      if (rawLegacy) {
         const namespace = 'migration-backup-manager-' + Date.now();
         const payload = { state: localState, legacyRaw: rawLegacy || null };
         const { error: backupError } = await client.from(TABLE).insert({ owner_id: userId, namespace, payload, updated_at: new Date().toISOString() });

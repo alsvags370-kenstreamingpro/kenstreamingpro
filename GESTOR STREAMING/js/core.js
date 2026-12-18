@@ -1399,6 +1399,8 @@ function restoreBackupDialog(){
     if(!form.isConnected||!$('#modal').open)return;
     const confirmed=confirm('¿Reemplazar los datos actuales con este respaldo? Se cargarán '+snapshot.accounts.length+' cuentas, '+snapshot.clients.length+' clientes y '+snapshot.sales.length+' registros de venta.');
     if(!confirmed)return;
+    if(!window.kenCloud?.isReady?.())throw Error('La nube todavía no está lista. No se reemplazaron los datos; espera a que termine la carga e inténtalo de nuevo.');
+    const previousDb=db,previousPreferences=preferences,previousCurrency=currency;
     const restoredPrefs=snapshot.preferences;
     delete snapshot.preferences;
     db=sanitizeDatabase(snapshot);
@@ -1406,7 +1408,12 @@ function restoreBackupDialog(){
      preferences=readPreferences(restoredPrefs);currency=preferences.currency;
      calendarDay=dateLocal(Date.now());calendarMonth=calendarDay.slice(0,7);updateHeaderClock();
     }
-    await window.kenCloud?.persist();
+    try{
+     await window.kenCloud.persist();
+    }catch(error){
+     db=previousDb;preferences=previousPreferences;currency=previousCurrency;render();
+     throw Error('No se guardó el respaldo en la nube y se conservaron los datos anteriores. '+(error?.message||''));
+    }
     close();
     render();
     notify('Respaldo restaurado.');
@@ -2346,7 +2353,16 @@ document.addEventListener('DOMContentLoaded',async()=>{
   namespace:'manager',
   userId:window.kenAuth.validatedAuthUserId,
   getLocal:()=>({database:db,preferences}),
-  getLegacyBackup:()=>invalidLegacyDatabase,
+  getLegacyBackup:()=>{
+   const legacy={};
+   try{
+    const database=localStorage.getItem(storageKey);
+    const storedPreferences=localStorage.getItem(settingsKey);
+    if(database!==null)legacy.database=database;
+    if(storedPreferences!==null)legacy.preferences=storedPreferences;
+   }catch{}
+   return Object.keys(legacy).length?JSON.stringify(legacy):invalidLegacyDatabase;
+  },
   clearLegacy:()=>{
    for(const key of [storageKey,settingsKey,lastBackupExportKey,backupReminderStartKey,resetKeyStore,resetLockStore])localStorage.removeItem(key);
    for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith(storageKey+'-corrupto-'))localStorage.removeItem(key)}
