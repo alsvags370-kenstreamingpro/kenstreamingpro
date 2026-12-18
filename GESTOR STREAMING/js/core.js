@@ -398,10 +398,33 @@ async function ensurePageModule(name){
  await loadingPageModules.get(name);
  if(!window.pageRenderers?.[name])throw Error('La sección '+name+' no pudo inicializarse.');
 }
+function prefetchPageModule(name){
+ const file=pageModules[name];
+ if(!file||window.pageRenderers?.[name]||navigator.connection?.saveData||document.querySelector('link[data-page-prefetch="'+file+'"]'))return;
+ const link=document.createElement('link');
+ link.rel='prefetch';link.as='script';link.href='js/pages/'+file+'.js';link.dataset.pagePrefetch=file;
+ document.head.appendChild(link);
+}
+function prefetchPageModules(){
+ for(const name of pages)prefetchPageModule(name);
+}
+document.addEventListener('pointerover',event=>{
+ const item=event.target.closest?.('[data-action="page"]');
+ if(item)prefetchPageModule(item.dataset.id);
+},{passive:true});
+document.addEventListener('focusin',event=>{
+ const item=event.target.closest?.('[data-action="page"]');
+ if(item)prefetchPageModule(item.dataset.id);
+});
 async function navigatePage(name,{history=true,reset=true}={}){
  if(!pages.includes(name))return;
  if(name===page&&history)return;
  const sequence=++pageNavigationSequence;
+ const main=$('#main');
+ if(main){
+  main.setAttribute('aria-busy','true');
+  main.innerHTML='<section class="startup-loading page-loading" role="status" aria-live="polite"><span class="startup-spinner" aria-hidden="true"></span><div><h1>Abriendo '+e(name)+'</h1><p>Preparando esta sección…</p></div></section>';
+ }
  try{
   await ensurePageModule(name);
   if(sequence!==pageNavigationSequence)return;
@@ -414,7 +437,14 @@ async function navigatePage(name,{history=true,reset=true}={}){
   }
   render();
   window.scrollTo(0,0);
- }catch(error){console.error(error);notify(error.message||'No se pudo abrir la sección.')}
+ }catch(error){
+  if(sequence!==pageNavigationSequence)return;
+  console.error(error);
+  if(main){
+   main.removeAttribute('aria-busy');
+   main.innerHTML='<article class="card startup-error"><h2>No se pudo abrir '+e(name)+'</h2><p>Revisa tu conexión e inténtalo otra vez. Tus datos no se modificaron.</p>'+btn('Reintentar','page',name,'','primary')+'</article>';
+  }else notify(error.message||'No se pudo abrir la sección.');
+ }
 }
 window.addEventListener('popstate',()=>{
  const next=decodeURIComponent(location.hash.slice(1));
@@ -659,6 +689,8 @@ function syncAndroidReminders(){
 }
 function render(){
  if(window.kenAuth?.isLocked){const m=$('#main');if(m)m.innerHTML='';return}
+ const main=$('#main');
+ main?.removeAttribute('aria-busy');
  platformColorMap=null;
  const dark=preferences.theme==='dark';
  document.documentElement.dataset.theme=preferences.theme;
@@ -688,7 +720,7 @@ function render(){
   pageHtml = renderer ? renderer() : '<article class="card"><h2>Página no encontrada</h2></article>';
  }
  catch(err){console.error(err);pageHtml='<article class="card"><h2>No se pudo mostrar esta página</h2><p>'+e(err.message)+'</p><p>Tus datos no se modificaron. Prueba con otra sección o exporta un respaldo desde Configuración.</p></article>'}
- $('#main').innerHTML=pageHtml;
+ if(main)main.innerHTML=pageHtml;
  document.querySelectorAll('[data-action="toggleTheme"]').forEach(themeButton=>{
   themeButton.textContent=dark?'Modo claro':'Modo oscuro';
   themeButton.setAttribute('aria-pressed',String(dark));
@@ -2351,6 +2383,8 @@ document.addEventListener('DOMContentLoaded',async()=>{
  const hydratePlatformLogos=()=>loadPlatformLogos().then(()=>{if(appInitialized&&!window.kenAuth?.isLocked)render()});
  if('requestIdleCallback' in window)requestIdleCallback(hydratePlatformLogos,{timeout:2000});
  else setTimeout(hydratePlatformLogos,700);
+ if('requestIdleCallback' in window)requestIdleCallback(prefetchPageModules,{timeout:2500});
+ else setTimeout(prefetchPageModules,1200);
 });
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&!window.kenAuth?.isLocked){updateHeaderClock();updateBackupReminder()}
