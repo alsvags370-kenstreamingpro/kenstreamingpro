@@ -374,6 +374,7 @@ const pageModules={Dashboard:'dashboard',Clientes:'clientes',Agenda:'agenda',Sto
 const pages=['Dashboard','Clientes','Stock','Servicios','Pagos','Proveedores','Plataforma','Agenda','Configuración'];
 const loadingPageModules=new Map();
 let pageNavigationSequence=0;
+let appInitialized=false;
 const urlParams = new URLSearchParams(location.search);
 let page = pages.includes(decodeURIComponent(location.hash.slice(1)))?decodeURIComponent(location.hash.slice(1)):document.body?.dataset?.page||'Dashboard';
 let platform = urlParams.get('platform') || '';
@@ -2003,6 +2004,7 @@ function setMobileMenu(open){
  if(!toggle)return;
  toggle.setAttribute('aria-expanded',String(open));
  toggle.setAttribute('aria-label',open?'Cerrar menú':'Abrir menú');
+ document.body?.classList.toggle('mobile-menu-open',open);
 }
 document.addEventListener('keydown',ev=>{
  if(window.kenAuth?.isLocked)return;
@@ -2025,6 +2027,7 @@ document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-action]');if(!b)return;
  const {action,id,extra}=b.dataset;
  try{switch(action){
+ case 'retryLoad':location.reload();break;
  case 'mobileMenu':setMobileMenu(true);$('.drawer-close').focus();break;
  case 'closeMobileMenu':setMobileMenu(false);$('#mobileMenu').focus();break;
  case 'logout':window.kenAuth?.logout();break;
@@ -2279,14 +2282,27 @@ function updateHeaderClock(now=new Date()){
  clock.lastElementChild.textContent=regionalFormatter('time').format(now);
 }
 document.addEventListener('DOMContentLoaded',async()=>{
- if(window.kenAuth?.ready)await window.kenAuth.ready;
+ const main=$('#main');
+ const navItems=$('#navItems');
+ if(navItems)navItems.innerHTML=pages.map((name,index)=>'<button type="button" disabled aria-disabled="true"><span class="nav-icon" aria-hidden="true">'+icons[index]+'</span><span>'+e(name)+'</span></button>').join('');
+ if(main)main.innerHTML='<section class="startup-loading" role="status" aria-live="polite"><span class="startup-spinner" aria-hidden="true"></span><div><h1>Preparando tu espacio</h1><p>Validando el acceso y abriendo tus datos protegidos…</p></div></section>';
+ try{if(window.kenAuth?.ready)await window.kenAuth.ready}catch(error){
+  console.error('No se pudo validar la sesión:',error);
+  if(main)main.innerHTML='<article class="card startup-error"><h2>No se pudo cargar el espacio</h2><p>Revisa tu conexión e inténtalo de nuevo. Tus datos no se modificaron.</p><button type="button" class="primary" data-action="retryLoad">Reintentar</button></article>';
+  return;
+ }
  if(!window.kenAuth?.user){const m=$('#main');if(m)m.innerHTML='';return}
+ if(!window.kenAuth?.validatedAuthUserId){
+  if(main)main.innerHTML='<article class="card startup-error"><h2>No se pudo verificar el acceso</h2><p>Comprueba tu conexión e inténtalo de nuevo. Tus datos siguen protegidos.</p><button type="button" class="primary" data-action="retryLoad">Reintentar</button></article>';
+  return;
+ }
  if(window.kenAuth?.isLocked){
   const m=$('#main');if(m)m.innerHTML='';
   return;
  }
  await window.kenCloud?.bind({
   namespace:'manager',
+  userId:window.kenAuth.validatedAuthUserId,
   getLocal:()=>({database:db,preferences}),
   getLegacyBackup:()=>invalidLegacyDatabase,
   clearLegacy:()=>{
@@ -2303,12 +2319,12 @@ document.addEventListener('DOMContentLoaded',async()=>{
     preferences=readPreferences(value.preferences);
     currency=preferences.currency;
    }
-   render();
+   if(appInitialized)render();
   }
  });
  if(!window.kenCloud?.isReady?.()){
   const main=$('#main');
-  if(main)main.innerHTML='<article class="card"><h2>Datos protegidos</h2><p>No se pudo iniciar la sincronización cifrada. No se muestran copias locales. Revisa tu sesión y vuelve a cargar.</p></article>';
+  if(main)main.innerHTML='<article class="card"><h2>No se pudieron cargar los datos</h2><p>No se pudo conectar con Supabase. No se muestran copias locales. Revisa tu sesión y vuelve a cargar.</p></article>';
   return;
  }
  try{await ensurePageModule(page)}catch(error){console.error(error);notify(error.message||'No se pudo cargar la sección')}
@@ -2320,6 +2336,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  },1000);
  setInterval(()=>{if(!window.kenAuth?.isLocked)updateBackupReminder()},60000);
  updateBackupReminder();
+ appInitialized=true;
  render();
 });
 document.addEventListener('visibilitychange',()=>{

@@ -64,7 +64,7 @@
     ready = true; setStatus('Supabase: sincronizado'); binding?.onReady?.();
   }
   async function persistForUser(user, plainPayload) {
-    const payload = await vault.seal(plainPayload, user.id, binding.namespace);
+    const payload = plainPayload;
     const { error } = await client.from(TABLE).upsert({ owner_id: user.id, namespace: binding.namespace, payload, updated_at: new Date().toISOString() }, { onConflict: 'owner_id,namespace' });
     if (error) throw error;
     const licenseAccounts = (Array.isArray(plainPayload.accounts) ? plainPayload.accounts : []).map((account) => ({
@@ -100,21 +100,25 @@
         showMessage(document.getElementById('ken-cloud-dialog'), 'Esta cuenta no está autorizada para el Panel Admin.', true);
         return;
       }
-      setStatus('Supabase: leyendo datos cifrados…');
+      setStatus('Supabase: leyendo datos…');
       const { data: rows, error } = await client.from(TABLE).select('namespace,payload,updated_at').eq('owner_id', user.id);
       if (error) throw error;
-      const main = rows.find((row) => row.namespace === binding.namespace);
       const encryptedSample = rows.find((row) => vault.isEncrypted(row.payload));
-      await vault.requestPassphrase(user.id, encryptedSample || null);
-
-      // Convert the main record and all retained admin migration backups in place.
-      for (const row of rows) {
-        if (vault.isEncrypted(row.payload)) continue;
-        const payload = await vault.seal(row.payload, user.id, row.namespace);
-        const { error: updateError } = await client.from(TABLE).update({ payload, updated_at: new Date().toISOString() })
-          .eq('owner_id', user.id).eq('namespace', row.namespace);
-        if (updateError) throw updateError;
+      let plainRows = rows;
+      if (encryptedSample) {
+        try {
+          await vault.requestPassphrase(user.id, encryptedSample);
+          // Decrypt every row before writing any of them, so a wrong phrase never causes a partial conversion.
+          plainRows = await Promise.all(rows.map(async (row) => ({ ...row, payload: await vault.open(row.payload, user.id, row.namespace) })));
+          await Promise.all(rows.filter((row) => vault.isEncrypted(row.payload)).map(async (row) => {
+            const plain = plainRows.find((candidate) => candidate.namespace === row.namespace);
+            const { error: updateError } = await client.from(TABLE).update({ payload: plain.payload, updated_at: new Date().toISOString() })
+              .eq('owner_id', user.id).eq('namespace', row.namespace);
+            if (updateError) throw updateError;
+          }));
+        } finally { vault.clear(); }
       }
+      const main = plainRows.find((row) => row.namespace === binding.namespace);
 
       if (main) {
         const cloudState = await vault.open(main.payload, user.id, main.namespace);
@@ -122,7 +126,7 @@
         const rawLegacy = binding.getLegacyBackup?.();
         if (rawLegacy || JSON.stringify(localState) !== JSON.stringify(cloudState)) {
           const namespace = 'migration-backup-admin-' + Date.now();
-          const backup = await vault.seal({ state: localState, legacyRaw: rawLegacy || null }, user.id, namespace);
+          const backup = { state: localState, legacyRaw: rawLegacy || null };
           const { error: backupError } = await client.from(TABLE).insert({ owner_id: user.id, namespace, payload: backup, updated_at: new Date().toISOString() });
           if (backupError) throw backupError;
         }
@@ -135,7 +139,7 @@
       const rawLegacy = binding.getLegacyBackup?.();
       if (rawLegacy) {
         const namespace = 'migration-backup-admin-' + Date.now();
-        const payload = await vault.seal({ legacyRaw: rawLegacy }, user.id, namespace);
+        const payload = { legacyRaw: rawLegacy };
         const { error: backupError } = await client.from(TABLE).insert({ owner_id: user.id, namespace, payload, updated_at: new Date().toISOString() });
         if (backupError) throw backupError;
       }
@@ -157,13 +161,13 @@
     if (!ready) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => persist().catch((error) => {
-      console.error('Error al guardar datos cifrados:', error); setStatus('Supabase: error al guardar');
+      console.error('Error al guardar datos:', error); setStatus('Supabase: error al guardar');
     }), 700);
   }
   async function bind(options) {
     binding = options; ensureUi();
     try { await syncFromCloud(); }
-    catch (error) { console.error('Error al sincronizar datos cifrados:', error); setStatus('No se pudo abrir la bóveda'); }
+    catch (error) { console.error('Error al sincronizar datos:', error); setStatus('No se pudieron cargar los datos'); }
   }
   async function changePassword(currentPassword, newPassword) {
     const { data: { user }, error: userError } = await client.auth.getUser();
@@ -184,7 +188,7 @@
       ready = false; vault.clear(); setStatus('Supabase: iniciar sesión'); setTimeout(openAuthDialog, 0); return;
     }
     if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
-      setTimeout(() => syncFromCloud().catch((error) => { console.error('Error al sincronizar datos cifrados:', error); setStatus('No se pudo abrir la bóveda'); }), 0);
+      setTimeout(() => syncFromCloud().catch((error) => { console.error('Error al sincronizar datos:', error); setStatus('No se pudieron cargar los datos'); }), 0);
     }
   });
 

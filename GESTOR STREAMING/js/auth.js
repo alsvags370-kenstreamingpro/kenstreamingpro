@@ -90,6 +90,7 @@
   }
 
   let activeAccount = null;
+  let validatedAuthUserId = '';
   let _locked = false;
   let _lockReason = '';
   let _admSettings = {};
@@ -153,6 +154,7 @@
       return { ok: false, reason: licenseError ? 'license-unavailable' : 'deleted' };
     }
     const acc = accountFromLicense(row, authData.user);
+    validatedAuthUserId = authData.user.id;
     const status = evaluateAccount(acc);
     saveSession(acc, authData.user.id);
     activeAccount = acc;
@@ -170,6 +172,7 @@
   async function logout() {
     clearSession();
     try { await window.kenCloud?.client?.auth.signOut(); } catch {}
+    validatedAuthUserId = '';
     location.replace('login.html');
   }
 
@@ -550,11 +553,13 @@
     const { data: authData, error: authError } = await client.auth.getUser();
     if (authError) {
       console.warn('No se pudo validar la sesión con Supabase.');
+      validatedAuthUserId = '';
       activeAccount = null;
       if (!isLoginPage) redirectToLogin('');
       return null;
     }
     if (!authData.user || (session?.authUserId && authData.user.id !== session.authUserId)) {
+      validatedAuthUserId = '';
       clearSession();
       activeAccount = null;
       if (!isLoginPage) redirectToLogin('');
@@ -566,6 +571,7 @@
       return activeAccount;
     }
     if (!row) {
+      validatedAuthUserId = '';
       clearSession();
       await client.auth.signOut();
       if (!isLoginPage) redirectToLogin('deleted');
@@ -573,6 +579,7 @@
     }
 
     const wasLocked = _locked;
+    validatedAuthUserId = authData.user.id;
     activeAccount = accountFromLicense(row, authData.user);
     _admSettings = activeAccount.settings || {};
     const status = evaluateAccount(activeAccount);
@@ -619,6 +626,7 @@
 
   const api = Object.freeze({
     get user() { return activeAccount; },
+    get validatedAuthUserId() { return validatedAuthUserId; },
     get ready() { return readiness; },
     get isLocked() { return _locked; },
     get lockReason() { return _lockReason; },
