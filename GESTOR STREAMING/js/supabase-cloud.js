@@ -17,6 +17,12 @@
   let busy = false;
   let ready = false;
   let persistQueue = Promise.resolve();
+  let realtimeChannel = null;
+  let realtimeUserId = '';
+  let pendingRemoteRow = null;
+  let localDirty = false;
+  let isPersisting = false;
+  let lastLocalUpdatedAt = '';
   function status(value) {
     const state = value.includes('sincronizado') ? 'synced' : value.includes('error') || value.includes('revisa') ? 'error' : 'pending';
     document.documentElement.dataset.cloudSync = state;
@@ -53,10 +59,19 @@
     if (authError) throw authError;
     if (!user) { status('Supabase: inicia sesión para guardar'); throw new Error('Inicia sesión para guardar los datos en la nube.'); }
     const payload = binding.getLocal();
-    const { error } = await client.from(TABLE).upsert({ owner_id: user.id, namespace: binding.namespace, payload, updated_at: new Date().toISOString() }, { onConflict: 'owner_id,namespace' });
-    if (error) throw error;
-    binding.clearLegacy?.();
-    status('Supabase: sincronizado');
+    const updatedAt = new Date().toISOString();
+    lastLocalUpdatedAt = updatedAt;
+    isPersisting = true;
+    try {
+      const { error } = await client.from(TABLE).upsert({ owner_id: user.id, namespace: binding.namespace, payload, updated_at: updatedAt }, { onConflict: 'owner_id,namespace' });
+      if (error) throw error;
+      localDirty = false;
+      binding.clearLegacy?.();
+      status('Supabase: sincronizado');
+    } finally {
+      isPersisting = false;
+      drainPendingRemote();
+    }
   }
 
   function persist() {
@@ -135,7 +150,66 @@
     finally { syncPromise = null; }
   }
 
+  function applyRemoteRow(row) {
+    if (!binding || !ready || !row || row.namespace !== binding.namespace) return;
+    if (row.updated_at && lastLocalUpdatedAt && row.updated_at <= lastLocalUpdatedAt) return;
+    if (localDirty || isPersisting || saveTimer || document.querySelector('#modal[open]')) {
+      if (!pendingRemoteRow || (row.updated_at || '') > (pendingRemoteRow.updated_at || '')) pendingRemoteRow = row;
+      return;
+    }
+    const userId = binding.userId;
+    Promise.resolve(vault.open(row.payload, userId, row.namespace)).then((state) => {
+      if (!binding || !ready || binding.userId !== userId || !state || typeof state !== 'object' || !state.database || typeof state.database !== 'object') return;
+      if (row.updated_at && lastLocalUpdatedAt && row.updated_at <= lastLocalUpdatedAt) return;
+      lastLocalUpdatedAt = row.updated_at || lastLocalUpdatedAt;
+      binding.setLocal(state);
+      pendingRemoteRow = null;
+      document.documentElement.dataset.realtimeSync = 'connected';
+      status('Supabase: sincronizado');
+    }).catch((error) => {
+      console.error('No se pudo aplicar la actualización en tiempo real:', error);
+      document.documentElement.dataset.realtimeSync = 'error';
+    });
+  }
+
+  function drainPendingRemote() {
+    if (!pendingRemoteRow || localDirty || isPersisting || saveTimer || document.querySelector('#modal[open]')) return;
+    const row = pendingRemoteRow;
+    pendingRemoteRow = null;
+    applyRemoteRow(row);
+  }
+
+  function startRealtime(userId) {
+    if (!userId || !ready || realtimeUserId === userId) return;
+    if (realtimeChannel) client.removeChannel(realtimeChannel);
+    realtimeUserId = userId;
+    realtimeChannel = client.channel('workspace-manager-' + userId)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: TABLE,
+        filter: 'owner_id=eq.' + userId
+      }, (change) => {
+        if (change.eventType === 'DELETE') return;
+        if (change.new?.namespace === binding?.namespace) applyRemoteRow(change.new);
+      })
+      .subscribe((state) => {
+        if (realtimeUserId !== userId) return;
+        document.documentElement.dataset.realtimeSync = state === 'SUBSCRIBED' ? 'connected' : state === 'CHANNEL_ERROR' || state === 'TIMED_OUT' ? 'error' : 'connecting';
+        if (state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') console.warn('La conexión Realtime no está disponible:', state);
+      });
+  }
+
+  function stopRealtime() {
+    if (realtimeChannel) client.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+    realtimeUserId = '';
+    pendingRemoteRow = null;
+    delete document.documentElement.dataset.realtimeSync;
+  }
+
   function save() {
+    localDirty = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => persist().catch((error) => {
       console.error('Error al guardar datos:', error); status('Supabase: error al guardar');
@@ -152,17 +226,19 @@
         binding.userId = user.id;
       }
       await sync();
+      if (ready) startRealtime(binding.userId);
     } catch (error) { console.error('Error al sincronizar datos:', error); status('Supabase: revisa la conexión'); }
   }
 
   client.auth.onAuthStateChange((event, session) => {
     if (!binding) return;
-    if (event === 'SIGNED_OUT' || !session?.user) { ready = false; binding.userId = ''; vault.clear(); status('Supabase: iniciar sesión'); return; }
+    if (event === 'SIGNED_OUT' || !session?.user) { ready = false; binding.userId = ''; localDirty = false; stopRealtime(); vault.clear(); status('Supabase: iniciar sesión'); return; }
     if (session?.user?.id && binding.userId && session.user.id !== binding.userId) return;
     if (event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && !ready) || (event === 'USER_UPDATED' && !ready)) {
       if (session?.user?.id) binding.userId = session.user.id;
-      setTimeout(() => sync().catch((error) => { console.error('Error al sincronizar datos:', error); status('Supabase: error de sincronización'); }), 0);
+      setTimeout(() => sync().then(() => { if (ready) startRealtime(session.user.id); }).catch((error) => { console.error('Error al sincronizar datos:', error); status('Supabase: error de sincronización'); }), 0);
     }
   });
+  document.addEventListener('close', (event) => { if (event.target?.id === 'modal') setTimeout(drainPendingRemote, 0); }, true);
   window.kenCloud = { client, bind, save, persist, openAuthDialog, isReady: () => ready };
 })();
