@@ -3,19 +3,20 @@ function clientCard(v){
  const a=account(v.account),s=slot(a,v.slot),c=client(v.client);
  const detail=text=>'<span class="client-detail" title="'+e(text)+'">'+e(text)+'</span>';
  const accessLine=(text,action='',down=false)=>'<div class="client-access'+(down?' client-access-down':'')+'">'+detail(text)+(down?'<span class="account-down-dot" role="img" aria-label="Cuenta caída" title="Cuenta caída"></span>':'')+action+'</div>';
+ const archived=!!a.archived;
  const invitation=a.mode==='Por invitación';
- const access=invitation
+ const access=archived?accessLine('Acceso pendiente de reasignar'):invitation
   ? accessLine(privateValue('email',v.inviteEmail||'Sin correo'),'',a.down)+(v.invited?accessLine('Invitación enviada'):accessLine('Invitación pendiente',btn('Confirmar','invite',v.id,'','invite-action')))
   : accessLine(privateValue('email',a.email||'Sin usuario'),copyIcon('Copiar usuario',a.email),a.down)+accessLine((hideField('password')&&a.pass?'********':a.pass?'••••••••':'Sin clave'),copyIcon('Copiar clave',a.pass));
- const profile=[privateValue('profile',s.name),s.pin?'PIN '+privateValue('pin',s.pin):'Sin PIN'].filter(Boolean).join(' · ');
+ const profile=archived?'Pendiente de reasignar':[privateValue('profile',s.name),s.pin?'PIN '+privateValue('pin',s.pin):'Sin PIN'].filter(Boolean).join(' · ');
  const name=privateValue('name',c.name);
  const balance=due(v);
  const siblings=comboSiblings(v);
  const combo=siblings.length?'<p class="combo-note">🔗 Combo con '+siblings.map(x=>e(account(x.account).service)).join(', ')+'</p>':'';
- return '<article class="card client-card'+(c.flagged?' client-flagged':'')+'" data-membership-id="'+e(v.id)+'" tabindex="-1" style="--platform-color:'+platformColor(a.service)+'"><div class="client-platform-logo" aria-hidden="true">'+platformIcon(a.service)+'</div><div class="client-status">'+platformBadge(a.service)+timer(v.expires)+
+ return '<article class="card client-card'+(c.flagged?' client-flagged':'')+(archived?' pending-reassignment':'')+'" data-membership-id="'+e(v.id)+'" tabindex="-1" style="--platform-color:'+platformColor(a.service)+'"><div class="client-platform-logo" aria-hidden="true">'+platformIcon(a.service)+'</div><div class="client-status">'+platformBadge(a.service)+timer(v.expires)+
  '<h3 title="'+e(name)+(c.flagged?' · Cliente moroso':'')+'">'+btn('⚑','toggleBlacklist',c.id,'','flag-chip'+(c.flagged?' flagged':''))+e(name)+'</h3></div>'+combo+'<div class="client-contact">'+detail(profile)+contactButton(c)+'</div>'+access+
  '<p class="client-balance">Vence '+displayDate(v.expires)+' · '+displayMoney(v.price,v.currency)+(balance?'':' · Pagado')+'</p>'+
- '<div class="client-actions">'+btn('Cobrar','message',v.id,'charge')+btn('Datos','message',v.id,'access')+btn('Renovar','renew',v.id)+btn('Editar','editSale',v.id)+'</div></article>';
+ '<div class="client-actions">'+(archived?btn('Cobrar','message',v.id,'charge')+btn('Asignar perfil','editSale',v.id):btn('Cobrar','message',v.id,'charge')+btn('Datos','message',v.id,'access')+btn('Renovar','renew',v.id)+btn('Editar','editSale',v.id))+'</div></article>';
 }
 const clientFilterOptions=()=>[['all','Todas'],...catalogPlatforms().map(n=>[n,n])];
 let clientFilter='all';

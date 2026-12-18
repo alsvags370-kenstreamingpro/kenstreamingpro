@@ -1003,6 +1003,13 @@ dialog header h2{background:linear-gradient(90deg,#12203a,#2456d7);-webkit-backg
  .settings-template label{display:block;width:100%;min-width:0;margin-top:6px}
  .settings-template textarea{display:block;width:100%;max-width:100%;min-height:7rem;overflow:hidden;resize:none;box-sizing:border-box}
  .settings-template pre{margin:0;max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}
+ .charge-payment-settings{min-width:0;margin:10px 0 0;padding:10px 12px;border:1px solid var(--border,#dbe4f1);border-radius:10px}
+ .charge-payment-settings legend{padding:0 5px;font-size:12px;font-weight:700;color:var(--ink,#17233c)}
+ .charge-payment-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
+ .settings-template .charge-payment-fields label{display:grid;gap:4px;min-width:0;margin:0;color:var(--muted,#52617b);font-size:12px;font-weight:650}
+ .charge-payment-fields label:last-child{grid-column:1/-1}
+ .settings-template .charge-payment-fields input{display:block;width:100%;max-width:none;min-height:38px;padding:8px 10px}
+ .template-fields-help{display:block;margin-top:8px;color:var(--muted,#52617b);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
  .settings-form .settings-section{display:block;min-width:0}
  .settings-section>summary{cursor:pointer;font-weight:700}
  .settings-section[open]>summary{margin-bottom:10px}
@@ -1010,6 +1017,9 @@ dialog header h2{background:linear-gradient(90deg,#12203a,#2456d7);-webkit-backg
  .privacy-option input[type="checkbox"]{width:auto;flex:none}
  .privacy-option span{display:grid;gap:2px}
  .privacy-option small{color:#516381;font-weight:400}
+ .template-test-actions{justify-content:flex-end;margin-top:7px}
+ .template-test-actions button{min-height:34px;padding:6px 11px}
+@media(max-width:480px){.charge-payment-fields{grid-template-columns:minmax(0,1fr)}.charge-payment-fields label:last-child{grid-column:auto}}
  [data-action="togglePrivacy"][aria-pressed="true"]{color:#1f449f;background:#e2ebff}
 /* Dark theme */
 :root[data-theme="dark"]{
@@ -1410,6 +1420,9 @@ dialog:has(.platform-name-row) input[type=file]{font-size:12px}
 .payment-method-badge.payment-logo-only .payment-method-image{width:26px;height:26px}
 .payment-method-badge.payment-logo-only:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .settings-about{margin-top:10px}
+.pwa-install-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pwa-install-actions button{width:100%;min-height:42px}
+@media(max-width:420px){.pwa-install-actions{grid-template-columns:1fr}}
 .settings-about .settings-options{gap:5px}
 .settings-about h3,.settings-about p,.settings-about dl,.settings-about dd{margin:0}
 .about-heading{display:flex;align-items:center;gap:6px}
@@ -1691,3 +1704,11 @@ dialog:has(.platform-name-row) input[type=file]{font-size:12px}
  .agenda-services{max-width:84px}
  .agenda-services .agenda-service-link{min-width:24px;min-height:24px}
 }
+:is(.client-status,.account-state,.payment-status) .time.overdue{color:#c0283d}
+[data-theme="dark"] :is(.client-status,.account-state,.payment-status) .time.overdue{color:var(--rose)}
+.client-card.pending-reassignment .client-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mobile-dock button:nth-of-type(3){--dock-c:linear-gradient(135deg,#fbbf24,#e08a06)}
+.mobile-dock button:nth-of-type(4){--dock-c:linear-gradient(135deg,#2dd4bf,#0d9488)}
+.mobile-dock button:nth-of-type(5){--dock-c:linear-gradient(135deg,#4ade80,#16a34a)}
+.mobile-dock button:nth-of-type(7){--dock-c:linear-gradient(135deg,#f472b6,#db2777)}
+.mobile-dock button:nth-of-type(8){--dock-c:linear-gradient(135deg,#22d3ee,#0891b2)}

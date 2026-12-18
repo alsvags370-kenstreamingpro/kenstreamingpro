@@ -360,8 +360,12 @@ const pageFiles = {
  Plataforma: 'plataforma.html',
  'Configuración': 'configuracion.html'
 };
+const pageModules={Dashboard:'dashboard',Clientes:'clientes',Agenda:'agenda',Stock:'stock',Servicios:'servicios',Proveedores:'proveedores',Pagos:'pagos',Plataforma:'plataforma','Configuración':'configuracion'};
+const pages=['Dashboard','Clientes','Stock','Servicios','Pagos','Proveedores','Plataforma','Agenda','Configuración'];
+const loadingPageModules=new Map();
+let pageNavigationSequence=0;
 const urlParams = new URLSearchParams(location.search);
-let page = document.body?.dataset?.page || 'Dashboard';
+let page = pages.includes(decodeURIComponent(location.hash.slice(1)))?decodeURIComponent(location.hash.slice(1)):document.body?.dataset?.page||'Dashboard';
 let platform = urlParams.get('platform') || '';
 let serviceView = urlParams.get('serviceView') || 'Cuentas';
 let clientView = urlParams.get('clientView') || 'Membresías';
@@ -369,24 +373,72 @@ let dashboardRankingView = 'Stock';
 let term = '';
 let currency = preferences.currency;
 let toastTimer;
+async function ensurePageModule(name){
+ if(window.pageRenderers?.[name])return;
+ const file=pageModules[name];
+ if(!file)throw Error('No existe el módulo de '+name+'.');
+ if(!loadingPageModules.has(name))loadingPageModules.set(name,new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src='js/pages/'+file+'.js';
+  script.onload=()=>resolve();
+  script.onerror=()=>{loadingPageModules.delete(name);reject(Error('No se pudo cargar la sección '+name+'.'))};
+  document.head.appendChild(script);
+ }));
+ await loadingPageModules.get(name);
+ if(!window.pageRenderers?.[name])throw Error('La sección '+name+' no pudo inicializarse.');
+}
+async function navigatePage(name,{history=true,reset=true}={}){
+ if(!pages.includes(name))return;
+ if(name===page&&history)return;
+ const sequence=++pageNavigationSequence;
+ try{
+  await ensurePageModule(name);
+  if(sequence!==pageNavigationSequence)return;
+  page=name;
+  if(reset){platform='';term=''}
+  if(history){
+   const url=new URL(location.href);
+   url.hash=encodeURIComponent(name);
+   window.history.pushState({page:name},'',url);
+  }
+  render();
+  window.scrollTo(0,0);
+ }catch(error){console.error(error);notify(error.message||'No se pudo abrir la sección.')}
+}
+window.addEventListener('popstate',()=>{
+ const next=decodeURIComponent(location.hash.slice(1));
+ if(pages.includes(next)&&next!==page)navigatePage(next,{history:false,reset:false});
+});
+async function openAgendaMembership(id){
+ const membership=sale(id);
+ if(!membership||membership.closed)return;
+ await ensurePageModule('Clientes');
+ page='Clientes';clientView='Membresías';clientFilter='all';onlyFlagged=false;platform='';term='';
+ const url=new URL(location.href);url.hash=encodeURIComponent('Clientes');
+ window.history.pushState({page:'Clientes'},'',url);
+ render();
+ requestAnimationFrame(()=>{
+  const card=$('#clientResults [data-membership-id="'+CSS.escape(id)+'"]');
+  card?.focus({preventScroll:true});card?.scrollIntoView({block:'center'});
+ });
+}
 const cashChartPeriods={
  day:{label:'Día',caption:'Últimos 30 días',count:30,keyLength:10},
  month:{label:'Mes',caption:'Últimos 12 meses',count:12,keyLength:7},
  year:{label:'Año',caption:'Últimos 5 años',count:5,keyLength:4}
 };
 let cashChartPeriod='day';
-const pages=['Dashboard','Clientes','Agenda','Stock','Servicios','Proveedores','Pagos','Plataforma','Configuración'];
-const dockLabels=['Inicio','Clies.','Agenda','Stock','Serv.','Prov.','Pagos','Plat.','Ajustes'];
+const dockLabels=['Inicio','Clies.','Stock','Serv.','Pagos','Prov.','Pant.','Agenda','Ajustes'];
 const svgIcon=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
 const icons=[
  svgIcon('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
  svgIcon('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4.6a3.2 3.2 0 0 1 0 6.2M18 14.3c1.8.8 3 2.5 3 5.7"/>'),
- svgIcon('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 2v4m10-4v4M3 9h18m-13 4h3m3 0h3m-9 4h3"/>'),
  svgIcon('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>'),
  svgIcon('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>'),
- svgIcon('<path d="M2 6h11v10H2z"/><path d="M13 9h4l4 3v4h-8z"/><circle cx="6.5" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>'),
  svgIcon('<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/>'),
+ svgIcon('<path d="M2 6h11v10H2z"/><path d="M13 9h4l4 3v4h-8z"/><circle cx="6.5" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>'),
  svgIcon('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+ svgIcon('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M7 2v4m10-4v4M3 9h18m-13 4h3m3 0h3m-9 4h3"/>'),
  svgIcon('<circle cx="12" cy="12" r="3"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="7"/>')
 ];
 const account=id=>db.accounts.find(x=>x.id===id);
@@ -415,8 +467,8 @@ const select=(name,items)=>'<select name="'+name+'">'+items.join('')+'</select>'
 const currencyPicker=(name,selected)=>{const sel=currencies.includes(selected)?selected:currencies[0];return '<div class="currency-field" role="radiogroup" aria-label="Moneda"><span>Moneda</span><div class="currency-chips">'+currencies.map(c=>'<label class="currency-chip"><input type="radio" name="'+name+'" value="'+c+'"'+(c===sel?' checked':'')+'><span>'+c+'</span></label>').join('')+'</div></div>'};
 const note=(value='')=>'<textarea name="note" rows="2">'+e(value)+'</textarea>';
 const days=t=>(dateUTC(dateLocal(t))-dateUTC(dateLocal(Date.now())))/DAY;
-function timer(t,warningDays=preferences.clientWarning){if(hideField('time'))return '<span class="badge" aria-label="Estado oculto">******</span> <span class="time" aria-label="Tiempo restante oculto">**d **h **m **s</span>';let d=days(t);return '<span class="badge '+(t<=Date.now()?'bad':d<=warningDays?'warn':'ok')+'">'+(t<=Date.now()?'Vencido':d===0?'Vence hoy':d<=warningDays?'Vence pronto':'Activo')+'</span> <span class="time" data-time="'+t+'"></span>'}
-function tick(){document.querySelectorAll('[data-time]').forEach(el=>{let x=Math.max(0,Math.floor((+el.dataset.time-Date.now())/1000));el.textContent=Math.floor(x/86400)+'d '+[Math.floor(x/3600)%24,Math.floor(x/60)%60,x%60].map((n,i)=>String(n).padStart(2,'0')+'hms'[i]).join(' ')})}
+function timer(t,warningDays=preferences.clientWarning){if(hideField('time'))return '<span class="badge" aria-label="Estado oculto">******</span> <span class="time" aria-label="Tiempo restante oculto">**d **h **m **s</span>';let d=days(t),overdue=t<=Date.now();return '<span class="badge '+(overdue?'bad':d<=warningDays?'warn':'ok')+'">'+(overdue?'Vencido':d===0?'Vence hoy':d<=warningDays?'Vence pronto':'Activo')+'</span> <span class="time'+(overdue?' overdue':'')+'" data-time="'+t+'"></span>'}
+function tick(){document.querySelectorAll('[data-time]').forEach(el=>{const timestamp=Number(el.dataset.time),delta=timestamp-Date.now(),x=Math.floor(Math.abs(delta)/1000);el.classList.toggle('overdue',delta<=0);el.textContent=Math.floor(x/86400)+'d '+[Math.floor(x/3600)%24,Math.floor(x/60)%60,x%60].map((n,i)=>String(n).padStart(2,'0')+'hms'[i]).join(' ')})}
 function filters(counts){
  const badge=n=>counts?' <span class="chip-count">'+n+'</span>':'';
  const total=counts?Object.values(counts).reduce((a,b)=>a+b,0):0;
@@ -459,7 +511,7 @@ function clientMatches(v,query){
  if(!query)return true;
  const c=client(v.client);
  const a=account(v.account);
- const fields=[c?.name,c?.contact,a?.email,v.inviteEmail,a?.service];
+ const fields=a?.archived?[c?.name,c?.contact,a?.service]:[c?.name,c?.contact,a?.email,v.inviteEmail,a?.service];
  if(fields.some(value=>normText(value).replace(/\s+/g,' ').includes(query.replace(/\s+/g,' '))))return true;
  if(!/^[+\d\s().-]+$/.test(query)||!/^\+?\d[\d\s().-]*$/.test(c?.contact||''))return false;
  const digits=query.replace(/\D/g,'');
@@ -1570,7 +1622,8 @@ function reviewAccountRemoval(a){
  if(members.length){
   const rows=members.map(v=>'<li><div class="row"><strong>'+e(privateValue('name',client(v.client)?.name||'Cliente'))+
    '</strong>'+btn('Trasladar','moveMembership',v.id)+btn('Editar membresía','editSale',v.id)+'</div></li>').join('');
-  show('Membresías de '+a.service,'<p class="wide">Traslada las membresías o abre cada una para liberar su cupo antes de retirar la cuenta.</p><ul class="wide">'+rows+'</ul>',null,null,back);
+  show('Membresías de '+a.service,'<p class="wide">Puedes trasladar cada membresía ahora o retirar la cuenta conservando a sus clientes para reasignarlos después.</p><ul class="wide">'+rows+'</ul>',null,null,
+   back+btn('Retirar y conservar clientes','archiveWithMembers',a.id,'','danger'));
   return;
  }
  const archive=accountHasHistory(a);
@@ -1741,20 +1794,21 @@ function sellComboDialog(firstAccount,firstSlot,customerDraft){
 function saleForm(a,s,v){
  if(!v&&(!a||!s||!slotInStock(a,s)||account(a.id)!==a))throw Error('Este cupo ya no está disponible.');
  const c=(v&&client(v.client))||{};
+ const archived=!!a.archived;
  const invitation=a.mode==='Por invitación';
  const expiry=v?.expires||future(preferences.membershipDays);
  const destinations=v&&!v.closed?free().filter(([target])=>target.service===a.service&&target.mode===a.mode):[];
  const stock=v&&!v.closed
-  ?field('Perfil libre de stock',select('stockDestination',[opt('','Conservar perfil actual'),
+  ?field(archived?'Asignar perfil disponible':'Perfil libre de stock',select('stockDestination',[opt('',archived?'Pendiente de asignar':'Conservar perfil actual'),
    ...destinations.map(([target,cupo],i)=>opt(String(i),
     (privateValue('email',target.email)||target.service)+' · '+privateValue('profile',cupo.name)+' · Vence '+displayDate(target.expires)))]),true)+
    (destinations.length?'':'<small class="wide">No hay perfiles libres de este servicio y modalidad.</small>')
   :'';
  const profile=invitation
   ? field('Correo para la invitación',input('inviteEmail',v?.inviteEmail,'email','required'),true)
-  : field('Perfil para WhatsApp (opcional)',input('profile',v?(v.accessProfile??s.name):'','text','placeholder="Dejar vacío para omitir"'))+field('PIN',input('pin',s.pin));
+  : archived?'':field('Perfil para WhatsApp (opcional)',input('profile',v?(v.accessProfile??s.name):'','text','placeholder="Dejar vacío para omitir"'))+field('PIN',input('pin',archived?'':s.pin));
  const payment=field('Precio acordado',input('price',v?.price??a.suggested??0,'number',positive))+currencyField(v?.currency||preferences.currency)+field('Pago recibido',input('paid',0,'number',positive));
- const body='<p class="wide sale-context"><strong>'+e(a.service)+'</strong> · '+e(s.name)+(a.down?' · <span class="badge bad">Cuenta caída</span>':'')+'</p>'+
+ const body='<p class="wide sale-context"><strong>'+e(a.service)+'</strong> · '+(archived?'Pendiente de reasignar':e(s.name))+(a.down&&!archived?' · <span class="badge bad">Cuenta caída</span>':'')+'</p>'+
   group('Cliente',v?contactFields(c):saleContactFields(),3)+group(invitation?'Invitación':'Perfil',stock+profile)+group('Pago',payment,'pay')+
   group('Vencimiento',period(expiry))+
   '<details class="wide sale-note"'+(v?.note?' open':'')+'><summary>Nota de la membresía</summary>'+field('Nota',note(v?.note))+'</details>';
@@ -1812,6 +1866,7 @@ function saleForm(a,s,v){
 }
 function renew(v){
  const a=account(v.account);
+ if(a?.archived){notify('Asigna primero un perfil disponible a esta membresía.');return}
  const suggested=end(dateAfter(Math.max(Date.now(),v.expires),30));
  show('Renovar membresía','<p class="wide">'+e(client(v.client).name)+' · Vence '+dateText(v.expires)+'</p>'+field('Precio de renovación',input('price',v.price,'number',positive))+field('Pago recibido ahora',input('paid',0,'number',positive))+period(suggested),client(v.client).channel==='Telegram'?'Guardar y preparar mensaje':'Guardar y abrir WhatsApp',f=>{
  const expires=end(f.date);if(expires<=v.expires||expires<=Date.now())throw Error('El nuevo vencimiento debe ser posterior al actual y a hoy.');
@@ -1880,6 +1935,7 @@ function pay(a){
 }
 function message(v,kind){
  const a=account(v.account),s=slot(a,v.slot),c=client(v.client),d=days(v.expires),date=dateText(v.expires);
+ if(a?.archived&&kind==='access'){notify('Asigna primero un perfil disponible para enviar los datos de acceso.');return}
  const values={
   cliente:c.name,plataforma:a.service,perfil:s.name,vencimiento:date,
   correo:a.email||'Sin usuario',clave:a.pass||'Sin clave',pin:s.pin||'Sin PIN',
@@ -1962,18 +2018,12 @@ document.addEventListener('click',ev=>{
  case 'mobileMenu':setMobileMenu(true);$('.drawer-close').focus();break;
  case 'closeMobileMenu':setMobileMenu(false);$('#mobileMenu').focus();break;
  case 'logout':window.kenAuth?.logout();break;
- case 'page':setMobileMenu(false);if($('#modal').open)close();if(pageFiles[id]){location.href=pageFiles[id]}else{page=id;platform='';term='';render();window.scrollTo(0,0)}break;
+ case 'page':setMobileMenu(false);if($('#modal').open)close();navigatePage(id);break;
  case 'platform':platform=id;render();break;
  case 'openPlatformAccounts':
-   location.href=pageFiles.Servicios+'?serviceView=Cuentas&platform='+encodeURIComponent(id);break;
+   serviceView='Cuentas';platform=id;navigatePage('Servicios',{reset:false});break;
  case 'openAgendaMembership':{
-  const membership=sale(id);
-  if(!membership||membership.closed)break;
-  page='Clientes';clientView='Membresías';clientFilter='all';onlyFlagged=false;platform='';term='';
-  render();
-  const card=$('#clientResults [data-membership-id="'+CSS.escape(id)+'"]');
-  card?.focus({preventScroll:true});
-  card?.scrollIntoView({block:'center'});
+  openAgendaMembership(id).catch(error=>{console.error(error);notify('No se pudo abrir la membresía.')});
   break;
  }
  case 'serviceView':serviceView=id;platform='';render();break;
@@ -2007,6 +2057,7 @@ document.addEventListener('click',ev=>{
  case 'backupMenu':
    if($('#mobileMenu')?.getAttribute('aria-expanded')==='true'){setMobileMenu(false);$('#mobileMenu').focus()}
    backupMenu();break;
+ case 'installApp':window.streamDeskPwa?.install(id).catch(()=>notify('El navegador no pudo abrir la instalación.'));break;
  case 'loadDemo':if(confirm('¿Cargar datos de ejemplo? Se reemplazará lo que tengas ahora en el panel.')){db=demoDatabase();save();notify('Datos de ejemplo cargados.')}break;
  case 'exportBackup':exportBackupDialog();break;
  case 'restoreBackup':restoreBackupDialog();break;
@@ -2065,6 +2116,20 @@ document.addEventListener('click',ev=>{
   break;
  }
  case 'reviewAccountRemoval':reviewAccountRemoval(account(id));break;
+ case 'accountHistory':{
+  const a=account(id);
+  if(a&&typeof accountHistory==='function')show('Historial de '+a.service,accountHistory(a),null,null);
+  break;
+ }
+ case 'archiveWithMembers':{
+  const a=account(id);
+  if(!a||a.archived)break;
+  if(confirm('¿Retirar esta cuenta y conservar las membresías pendientes para reasignarlas después? Se mantendrán clientes, vencimientos, cobros e historial.')){
+   a.archived=true;recordAccountActivity(a,'Cuenta retirada conservando sus membresías para reasignación');
+   close();save();notify('Cuenta retirada. Las membresías se conservaron para reasignarlas.');
+  }
+  break;
+ }
  case 'moveMembership':transferMembership(sale(id));break;
  case 'confirmAccountRemoval':{
   const a=account(id);
@@ -2231,6 +2296,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
    render();
   }
  });
+ try{await ensurePageModule(page)}catch(error){console.error(error);notify(error.message||'No se pudo cargar la sección')}
  updateHeaderClock();
  setInterval(()=>{
   if(window.kenAuth?.isLocked)return;

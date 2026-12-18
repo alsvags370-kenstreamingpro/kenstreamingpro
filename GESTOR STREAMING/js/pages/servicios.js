@@ -10,8 +10,9 @@ function accountHistory(a){
  const list=events.length?'<ol>'+events.map(event=>'<li><time'+(hideField('time')?'':' datetime="'+dateLocal(event.date)+'"')+'>'+displayDate(event.date)+'</time><span>'+e(event.text)+'</span></li>').join('')+'</ol>':'<p>Aún no hay movimientos registrados para esta cuenta.</p>';
  const lastPayment=payments.reduce((latest,payment)=>Math.max(latest,payment.date),0);
  const paymentSummary=lastPayment?'<p class="account-history-last-payment">Último pago · '+displayDate(lastPayment)+'</p>':'';
- return '<details class="account-history account-slots"><summary>Historial ('+events.length+')</summary>'+paymentSummary+list+'</details>';
+ return '<div class="account-history">'+paymentSummary+list+'</div>';
 }
+const accountHistoryCount=a=>(a.activity||[]).length+db.expenses.filter(x=>x.account===a.id).length;
 function servicesMatches(a,query){return !query||normText([a.service,a.email,a.obs,provider(a.provider)?.name].filter(Boolean).join(' ')).includes(query)}
 function servicesResults(text){
  const query=normText(text.trim());
@@ -23,7 +24,7 @@ function servicesResults(text){
  const stockLabel=a.archived?'Archivada':a.down?'Caída':a.stockPaused?'Fuera de stock':'';
  const mode=accountModeLabel(a.mode,a.kindCustom||a.kind);
  const providerName=privateValue('name',provider(a.provider)?.name||'Sin proveedor');
- const menu=cardActionMenu(a.service,btn('Editar','editAccount',a.id)+
+ const menu=cardActionMenu(a.service,btn('Historial ('+accountHistoryCount(a)+')','accountHistory',a.id)+btn('Editar','editAccount',a.id)+
   (a.archived?'':(a.down?'':btn(a.stockPaused?'Volver al stock':'Quitar stock','toggleAccountStock',a.id))+
    btn(a.down?'Marcar como recuperada':'Marcar como caída','toggleAccountDown',a.id,'',a.down?'':'danger')));
  const summary='<div class="account-heading">'+platformIcon(a.service)+
@@ -44,7 +45,7 @@ function servicesResults(text){
   const actions=(slotInStock(a,s)?btn('Vender','sell',a.id,s.id,'primary'):'')+
    (!a.archived?btn(s.stockPaused?'Volver al stock':'Quitar stock','toggleSlotStock',a.id,s.id):'');
   return '<div class="nested slot"><div class="slot-info"><div class="slot-head"><strong>'+e(privateValue('profile',s.name))+'</strong><span class="badge '+(status?'warn':'ok')+'">'+(status||'Libre')+'</span></div><small>'+(pin?pin.slice(3):'Sin PIN')+'</small></div>'+(actions?cardActionMenu(slotName,actions):'')+'</div>';
- }).join('')+'</details>'+accountHistory(a)+'</article>';
+ }).join('')+'</details></article>';
  }));
 }
 function refreshServicesResults(){$('#servicesResults').innerHTML=servicesResults(term);tick()}

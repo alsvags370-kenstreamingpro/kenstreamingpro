@@ -9,10 +9,11 @@ function settingsPage(){
   const tokens=Object.keys(template.sample).map(name=>'{'+name+'}').join(', ');
   return '<details class="settings-template"><summary>'+e(template.label)+'</summary>'+
    '<label>Mensaje<textarea name="'+key+'" data-template="'+key+'" rows="6" maxlength="2000" required>'+e(preferences.templates[key])+'</textarea></label>'+
-   (key==='charge'?field('Método de pago',input('chargePaymentMethod',preferences.chargePaymentMethod,'text','maxlength="80"'))+
+   (key==='charge'?'<fieldset class="charge-payment-settings"><legend>Datos de pago</legend><div class="charge-payment-fields">'+
+    field('Método de pago',input('chargePaymentMethod',preferences.chargePaymentMethod,'text','maxlength="80"'))+
     field('Número o cuenta de pago',input('chargePaymentDetail',preferences.chargePaymentDetail,'text','maxlength="160"'))+
-    field('Titular',input('chargePaymentHolder',preferences.chargePaymentHolder,'text','maxlength="120"')):'')+
-   '<small>Campos disponibles: '+e(tokens)+'</small>'+
+    field('Titular',input('chargePaymentHolder',preferences.chargePaymentHolder,'text','maxlength="120"'))+'</div></fieldset>':'')+
+   '<small class="template-fields-help">Campos disponibles: '+e(tokens)+'</small>'+
    '<div class="row template-test-actions"><button type="button" data-action="testWhatsAppTemplate" data-id="'+key+'" aria-controls="template-sample-'+key+'" aria-expanded="false">Probar mensaje</button></div>'+
    '<pre id="template-sample-'+key+'" data-template-preview="'+key+'" hidden aria-label="Mensaje de ejemplo"></pre></details>';
  }).join('');
@@ -24,6 +25,8 @@ function settingsPage(){
   '<details class="settings-currency"><summary><span>Moneda</span><strong>'+e(currency)+'</strong></summary>'+currencyPicker('appCurrency',currency)+'</details>'+
   '<div class="settings-quick-actions settings-appearance-action">'+
   '<button type="button" data-action="toggleTheme" aria-pressed="'+(preferences.theme==='dark')+'">'+(preferences.theme==='dark'?'Modo claro':'Modo oscuro')+'</button></div></div>'+
+  '<div class="card settings-options pwa-install-card"><h2>Instalar StreamDesk</h2><p>Instala la aplicación en este dispositivo para abrirla desde tu pantalla de inicio o escritorio.</p><div class="pwa-install-actions">'+
+  '<button type="button" data-action="installApp" data-id="desktop">Instalar en PC</button><button type="button" data-action="installApp" data-id="mobile">Instalar en móvil</button></div></div>'+
   '<details class="card settings-section"><summary>Datos por defecto</summary><div class="settings-options">'+
   field('Nombre de tu marca (opcional)',input('brand',preferences.brand,'text','maxlength="80"'))+
   field('País para fecha y hora',select('dateCountry',[opt('','Usar zona del dispositivo',preferences.dateCountry),
