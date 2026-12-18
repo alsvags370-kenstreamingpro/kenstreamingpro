@@ -1738,3 +1738,22 @@ body.mobile-menu-open{overflow:hidden}
  aside nav button{display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:42px;padding:7px 9px;font-size:12px;line-height:1.2;text-align:left}
  aside nav .nav-icon{width:24px;height:24px}
 }
+@media(max-width:760px){
+ .mobile-menu-toggle[aria-expanded="true"]+nav{
+  display:flex;flex-direction:column;align-items:stretch;gap:14px;
+  background:linear-gradient(165deg,#1d3566 0%,#14264c 46%,#0e1a35 100%);
+  color:#f5f8ff;padding:calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+ }
+ aside nav .drawer-heading{padding:8px 0 16px;border-bottom:1px solid #ffffff24;background:transparent}
+ aside nav .drawer-brand .brand-label{color:#f5f8ff;font-size:18px}
+ aside nav .drawer-close{background:#ffffff17;color:#fff;border:1px solid #ffffff2a}
+ aside nav .nav-items{display:grid;flex:none;gap:9px;padding:4px 0 8px}
+ aside nav button{width:100%;min-height:54px;padding:8px 12px;gap:13px;border-radius:13px;color:#e3ebfb;font-size:16px;font-weight:650}
+ aside nav button.active{background:linear-gradient(135deg,#4a7bf2,#2c55c9);color:#fff;box-shadow:0 5px 14px #07163466,inset 0 0 0 1px #ffffff35}
+ aside nav .nav-icon{width:36px;height:36px;border:1px solid #ffffff22;border-radius:11px}
+ aside nav .auth-user-box{margin:auto 0 0;padding:14px;background:#ffffff0d;border-color:#ffffff25;gap:10px}
+ aside nav .auth-user-info strong{color:#fff;font-size:14px}
+ aside nav .auth-user-info small{color:#c4d3f0;font-size:12px}
+ aside nav .auth-logout-btn{min-height:44px;background:#ffffff18;color:#fff;font-size:14px}
+ aside nav .auth-logout-btn:hover{background:#dc3545;color:#fff}
+}
