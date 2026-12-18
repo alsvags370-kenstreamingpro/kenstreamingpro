@@ -2,11 +2,19 @@
   "rewrites": [
     {
       "source": "/accesos",
-      "destination": "/GESTOR%20STREAMING/login.html"
+      "destination": "/accesos.html"
     },
     {
-      "source": "/accesos/:asset*",
-      "destination": "/GESTOR%20STREAMING/:asset*"
+      "source": "/css/:asset*",
+      "destination": "/GESTOR%20STREAMING/css/:asset*"
+    },
+    {
+      "source": "/js/:asset*",
+      "destination": "/GESTOR%20STREAMING/js/:asset*"
+    },
+    {
+      "source": "/img/:asset*",
+      "destination": "/GESTOR%20STREAMING/img/:asset*"
     }
   ]
 }
