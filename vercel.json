@@ -5,8 +5,8 @@
       "destination": "/GESTOR%20STREAMING/login.html"
     },
     {
-      "source": "/accesos/",
-      "destination": "/GESTOR%20STREAMING/login.html"
+      "source": "/accesos/:asset*",
+      "destination": "/GESTOR%20STREAMING/:asset*"
     }
   ]
 }
