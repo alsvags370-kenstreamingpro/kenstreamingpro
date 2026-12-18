@@ -56,7 +56,8 @@
       const togglePass = document.getElementById('togglePass');
 
       // Si ya tiene sesión (activa o bloqueada), entrar directo al panel
-      if (location.pathname !== '/accesos' && window.kenAuth?.validateSession(false)) {
+      const isAccessAlias = location.pathname === '/accesos' || location.pathname === '/accesos.html';
+      if (!isAccessAlias && window.kenAuth?.validateSession(false)) {
         location.replace(nextUrl);
         return;
       }
