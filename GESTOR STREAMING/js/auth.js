@@ -29,7 +29,7 @@
 
   function readSession() {
     try {
-      const raw = sessionStorage.getItem(SESSION_KEY);
+      const raw = localStorage.getItem(SESSION_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -41,12 +41,12 @@
       accountId: acc.id,
       authUserId,
     };
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
   }
 
   function clearSession() {
     try {
-      sessionStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY);
     } catch {}
   }
 

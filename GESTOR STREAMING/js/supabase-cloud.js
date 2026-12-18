@@ -5,7 +5,7 @@
   const PUBLISHABLE_KEY = 'sb_publishable_F9vS_BqdqFYCocWU260mMA_2nd7KFNK';
   const TABLE = 'kenstore_workspace_state';
   const client = window.supabase?.createClient?.(PROJECT_URL, PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.sessionStorage }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage }
   });
 
   if (!client) { console.error('No se pudo cargar Supabase JS.'); return; }
@@ -13,7 +13,7 @@
   let binding = null;
   let saveTimer = 0;
   let busy = false;
-  function status(value) { const button = document.getElementById('ken-cloud-status'); if (button) button.textContent = value; }
+  function status(value) { const button = document.getElementById('ken-cloud-status'); if (button) { button.textContent = value; button.dataset.state = value.includes('sincronizado') ? 'synced' : value.includes('error') || value.includes('revisa') ? 'error' : 'pending'; } }
   function openAuthDialog() {
     let dialog = document.getElementById('ken-cloud-dialog');
     if (!dialog) {
@@ -93,17 +93,22 @@
   async function bind(options) {
     binding = options;
     const button = document.createElement('button');
-    button.id = 'ken-cloud-status'; button.type = 'button'; button.textContent = 'Supabase: inicia sesión para guardar';
+    button.id = 'ken-cloud-status'; button.type = 'button'; button.textContent = 'Supabase: comprobando sesión…';
     button.setAttribute('aria-label', 'Estado de sincronización con Supabase');
     button.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9998;border:1px solid #94a3b8;border-radius:999px;padding:9px 13px;background:#fff;color:#172033;font:600 12px system-ui;box-shadow:0 3px 14px #0002;cursor:pointer';
     button.addEventListener('click', openAuthDialog); document.body.appendChild(button);
-    try { await sync(); }
+    try {
+      const { data: { user }, error } = await client.auth.getUser();
+      if (error) throw error;
+      if (!user) { status('Supabase: inicia sesión para guardar'); return; }
+      await sync();
+    }
     catch (error) { console.error('Error al sincronizar Supabase:', error); status('Supabase: revisa la migración SQL'); }
   }
   client.auth.onAuthStateChange((event, session) => {
     if (!binding) return;
     if (event === 'SIGNED_OUT' || !session?.user) { status('Supabase: iniciar sesión'); return; }
-    if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
+    if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
       setTimeout(() => sync().catch((error) => { console.error('Error al sincronizar Supabase:', error); status('Supabase: error de sincronización'); }), 0);
     }
   });
