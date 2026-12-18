@@ -4,112 +4,140 @@
   const PROJECT_URL = 'https://fcwzeewlhxzuagqgvtuz.supabase.co';
   const PUBLISHABLE_KEY = 'sb_publishable_F9vS_BqdqFYCocWU260mMA_2nd7KFNK';
   const TABLE = 'kenstore_workspace_state';
+  const vault = window.StreamDeskVault;
   const client = window.supabase?.createClient?.(PROJECT_URL, PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.localStorage }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.sessionStorage }
   });
 
-  if (!client) { console.error('No se pudo cargar Supabase JS.'); return; }
+  if (!client || !vault) { console.error('No se pudo iniciar la conexión segura.'); return; }
 
   let binding = null;
+  let syncPromise = null;
   let saveTimer = 0;
   let busy = false;
-  // Keep sync status available for diagnostics without adding a visible badge.
+  let ready = false;
   function status(value) {
     const state = value.includes('sincronizado') ? 'synced' : value.includes('error') || value.includes('revisa') ? 'error' : 'pending';
     document.documentElement.dataset.cloudSync = state;
   }
+
   function openAuthDialog() {
     let dialog = document.getElementById('ken-cloud-dialog');
     if (!dialog) {
       dialog = document.createElement('dialog');
       dialog.id = 'ken-cloud-dialog';
-      dialog.style.cssText = 'border:0;border-radius:16px;padding:22px;max-width:420px;width:calc(100% - 32px);box-shadow:0 20px 70px #0004;font:14px system-ui;color:#172033';
-      dialog.innerHTML = '<form data-cloud-form><h2 style="margin:0 0 8px">Sincronización privada</h2><p style="margin:0 0 14px;color:#475569">Inicia sesión para guardar los datos en Supabase.</p><label style="display:block;margin:10px 0">Correo<input name="email" type="email" autocomplete="username" required style="display:block;width:100%;padding:10px;margin-top:5px;box-sizing:border-box"></label><label style="display:block;margin:10px 0">Contraseña<input name="password" type="password" autocomplete="current-password" minlength="8" required style="display:block;width:100%;padding:10px;margin-top:5px;box-sizing:border-box"></label><p data-cloud-message role="status" style="min-height:20px"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-cloud-close>Cancelar</button><button type="submit">Iniciar sesión</button></div></form>';
+      dialog.className = 'admin-auth-dialog';
+      dialog.innerHTML = '<form data-cloud-form><h2>Iniciar sesión</h2><p>Ingresa con el correo y contraseña de tu plan.</p><label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><p data-cloud-message role="status"></p><button type="submit">Iniciar sesión</button></form>';
       document.body.appendChild(dialog);
       const form = dialog.querySelector('[data-cloud-form]');
-      dialog.querySelector('[data-cloud-close]').addEventListener('click', () => dialog.close());
       form.addEventListener('submit', async (event) => {
         event.preventDefault(); if (busy) return; busy = true;
+        const button = form.querySelector('[type="submit"]'); button.disabled = true;
         try {
           const { error } = await client.auth.signInWithPassword({ email: form.elements.email.value.trim(), password: form.elements.password.value });
-          if (error) throw error; dialog.close();
-        } catch (error) {
-          const msg = dialog.querySelector('[data-cloud-message]'); msg.textContent = error.message || 'No se pudo iniciar sesión.'; msg.style.color = '#b42318';
-        } finally { busy = false; }
+          if (error) throw error;
+          form.reset(); dialog.close();
+        } catch {
+          dialog.querySelector('[data-cloud-message]').textContent = 'No se pudo iniciar sesión. Revisa el correo y la contraseña.';
+        } finally { busy = false; button.disabled = false; }
       });
     }
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
   }
+
   async function persist() {
     if (!binding) return;
     const { data: { user }, error: authError } = await client.auth.getUser();
     if (authError) throw authError;
     if (!user) { status('Supabase: inicia sesión para guardar'); return; }
-    const { error } = await client.from(TABLE).upsert({ owner_id: user.id, namespace: binding.namespace, payload: binding.getLocal(), updated_at: new Date().toISOString() }, { onConflict: 'owner_id,namespace' });
+    const payload = await vault.seal(binding.getLocal(), user.id, binding.namespace);
+    const { error } = await client.from(TABLE).upsert({ owner_id: user.id, namespace: binding.namespace, payload, updated_at: new Date().toISOString() }, { onConflict: 'owner_id,namespace' });
     if (error) throw error;
     binding.clearLegacy?.();
     status('Supabase: sincronizado');
   }
-  async function sync() {
+
+  async function syncOnce() {
     if (!binding) return;
     const { data: { user }, error: authError } = await client.auth.getUser();
     if (authError) throw authError;
-    if (!user) { status('Supabase: inicia sesión para guardar'); return; }
+    if (!user) { status('Supabase: inicia sesión para guardar'); openAuthDialog(); return; }
     status('Supabase: sincronizando…');
-    const { data, error } = await client.from(TABLE).select('payload').eq('owner_id', user.id).eq('namespace', binding.namespace).maybeSingle();
+    const { data: rows, error } = await client.from(TABLE).select('namespace,payload,updated_at').eq('owner_id', user.id);
     if (error) throw error;
-    if (data) {
-      const legacy = binding.getLocal();
-      const rawLegacy = binding.getLegacyBackup?.();
-      if (rawLegacy || JSON.stringify(legacy) !== JSON.stringify(data.payload)) {
-        const { error: backupError } = await client.from(TABLE).insert({
-          owner_id: user.id,
-          namespace: 'migration-backup-' + binding.namespace + '-' + Date.now(),
-          payload: { state: legacy, legacyRaw: rawLegacy || null },
-          updated_at: new Date().toISOString()
-        });
-        if (backupError) throw backupError;
-      }
-      binding.setLocal(data.payload);
-      binding.clearLegacy?.();
-      status('Supabase: sincronizado');
-    } else {
-      const rawLegacy = binding.getLegacyBackup?.();
-      if (rawLegacy) {
-        const { data: { user: owner } } = await client.auth.getUser();
-        const { error: backupError } = await client.from(TABLE).insert({
-          owner_id: owner.id,
-          namespace: 'migration-backup-' + binding.namespace + '-' + Date.now(),
-          payload: { legacyRaw: rawLegacy },
-          updated_at: new Date().toISOString()
-        });
-        if (backupError) throw backupError;
-      }
-      await persist(); binding.clearLegacy?.(); status('Supabase: sincronizado');
+    const main = rows.find((row) => row.namespace === binding.namespace);
+    const encryptedSample = rows.find((row) => vault.isEncrypted(row.payload));
+    await vault.requestPassphrase(user.id, encryptedSample || null);
+
+    // Encrypt existing workspace and backup rows in place before loading them into the UI.
+    for (const row of rows) {
+      if (vault.isEncrypted(row.payload)) continue;
+      const payload = await vault.seal(row.payload, user.id, row.namespace);
+      const { error: updateError } = await client.from(TABLE).update({ payload, updated_at: new Date().toISOString() })
+        .eq('owner_id', user.id).eq('namespace', row.namespace);
+      if (updateError) throw updateError;
     }
+
+    if (main) {
+      const cloudState = await vault.open(main.payload, user.id, main.namespace);
+      const localState = binding.getLocal();
+      const rawLegacy = binding.getLegacyBackup?.();
+      if (rawLegacy || JSON.stringify(localState) !== JSON.stringify(cloudState)) {
+        const namespace = 'migration-backup-manager-' + Date.now();
+        const payload = await vault.seal({ state: localState, legacyRaw: rawLegacy || null }, user.id, namespace);
+        const { error: backupError } = await client.from(TABLE).insert({ owner_id: user.id, namespace, payload, updated_at: new Date().toISOString() });
+        if (backupError) throw backupError;
+      }
+      binding.setLocal(cloudState);
+      binding.clearLegacy?.();
+      ready = true;
+      status('Supabase: sincronizado');
+      return;
+    }
+
+    const rawLegacy = binding.getLegacyBackup?.();
+    if (rawLegacy) {
+      const namespace = 'migration-backup-manager-' + Date.now();
+      const payload = await vault.seal({ legacyRaw: rawLegacy }, user.id, namespace);
+      const { error: backupError } = await client.from(TABLE).insert({ owner_id: user.id, namespace, payload, updated_at: new Date().toISOString() });
+      if (backupError) throw backupError;
+    }
+    await persist();
+    binding.clearLegacy?.();
+    ready = true;
+    status('Supabase: sincronizado');
   }
+
+  async function sync() {
+    if (syncPromise) return syncPromise;
+    syncPromise = syncOnce();
+    try { await syncPromise; }
+    finally { syncPromise = null; }
+  }
+
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => persist().catch((error) => {
-      console.error('Error al guardar en Supabase:', error); status('Supabase: error al guardar');
+      console.error('Error al guardar datos cifrados:', error); status('Supabase: error al guardar');
     }), 700);
   }
   async function bind(options) {
     binding = options;
+    ready = false;
     try {
       const { data: { user }, error } = await client.auth.getUser();
       if (error) throw error;
       if (!user) { status('Supabase: inicia sesión para guardar'); return; }
       await sync();
-    }
-    catch (error) { console.error('Error al sincronizar Supabase:', error); status('Supabase: revisa la migración SQL'); }
+    } catch (error) { console.error('Error al sincronizar datos cifrados:', error); status('Supabase: revisa la conexión'); }
   }
+
   client.auth.onAuthStateChange((event, session) => {
     if (!binding) return;
-    if (event === 'SIGNED_OUT' || !session?.user) { status('Supabase: iniciar sesión'); return; }
+    if (event === 'SIGNED_OUT' || !session?.user) { ready = false; vault.clear(); status('Supabase: iniciar sesión'); return; }
     if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-      setTimeout(() => sync().catch((error) => { console.error('Error al sincronizar Supabase:', error); status('Supabase: error de sincronización'); }), 0);
+      setTimeout(() => sync().catch((error) => { console.error('Error al sincronizar datos cifrados:', error); status('Supabase: error de sincronización'); }), 0);
     }
   });
-  window.kenCloud = { client, bind, save, persist, openAuthDialog };
+  window.kenCloud = { client, bind, save, persist, openAuthDialog, isReady: () => ready };
 })();

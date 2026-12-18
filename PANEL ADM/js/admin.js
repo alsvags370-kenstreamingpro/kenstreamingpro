@@ -162,16 +162,27 @@ function normalizePhone(input) {
   return '+' + digits;
 }
 
-function generatePassword(length = 10) {
+function generatePassword(length = 16) {
   const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const lower = 'abcdefghijkmnpqrstuvwxyz';
   const nums = '23456789';
   const syms = '@#$%*';
   const all = upper + lower + nums + syms;
-  const pick = (pool) => pool[Math.floor(Math.random() * pool.length)];
+  const randomIndex = (max) => {
+    const limit = 256 - (256 % max);
+    const byte = new Uint8Array(1);
+    do { crypto.getRandomValues(byte); } while (byte[0] >= limit);
+    return byte[0] % max;
+  };
+  const pick = (pool) => pool[randomIndex(pool.length)];
+  length = Math.max(12, Math.min(128, Number(length) || 16));
   const chars = [pick(upper), pick(lower), pick(nums), pick(syms)];
   while (chars.length < length) chars.push(pick(all));
-  return chars.sort(() => Math.random() - 0.5).join('');
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomIndex(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
 }
 
 function isPermanentAccount(acc) {
@@ -730,7 +741,7 @@ function renderSettingsPage() {
         <div class="settings-body">
           <p style="margin:0;color:var(--muted);font-size:12.5px">La copia de este panel se guarda en una fila privada de Supabase, protegida por tu usuario. El botón de estado en la esquina inferior abre el inicio de sesión.</p>
           <p style="margin:8px 0;color:var(--muted);font-size:12.5px">Antes de usarla, ejecuta <code>supabase-setup.sql</code> una vez en el SQL Editor del proyecto.</p>
-          <button type="button" class="primary" onclick="window.kenCloud?.openAuthDialog()">Conectar usuario de Supabase</button>
+          <button type="button" class="primary" data-action="openAuthDialog">Conectar usuario de Supabase</button>
         </div>
       </details>
 
@@ -819,7 +830,7 @@ function openAccountModal(id = null, defaultPlan = 'mensual') {
       </label>
       <label class="field">Contraseña
         <div class="input-group">
-          <input type="text" name="password" value="${esc(initialPass)}" required>
+          <input type="password" name="password" value="${esc(initialPass)}" required minlength="${editing ? Math.min(12, Math.max(1, String(editing.password || '').length)) : 12}" autocomplete="new-password">
           <button type="button" data-action="genPass">🎲 Generar</button>
         </div>
       </label>
@@ -1126,6 +1137,7 @@ function importBackup() {
 }
 
 function render() {
+  if (window.kenCloud && !window.kenCloud.isReady()) return;
   document.documentElement.dataset.theme = state.settings.theme;
 
   document.querySelectorAll('.rail-nav button[data-tab]').forEach((btn) => {
@@ -1186,6 +1198,9 @@ document.addEventListener('click', (ev) => {
 
   const { action, id, extra, value } = target.dataset;
   switch (action) {
+    case 'openAuthDialog':
+      window.kenCloud?.openAuthDialog();
+      break;
     case 'toggleMenu':
       $('#sidebar')?.classList.toggle('menu-open');
       break;
@@ -1383,11 +1398,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     getLocal: () => state,
     getLegacyBackup: () => invalidLegacyState,
     clearLegacy: () => localStorage.removeItem(STORAGE_KEY),
+    onReady: render,
     setLocal: (value) => {
       if (!value || typeof value !== 'object') return;
       state = normalizeState(value);
       render();
     }
   });
-  render();
+  if (window.kenCloud?.isReady()) render();
 });

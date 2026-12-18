@@ -1,27 +1,29 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.120.1';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS'
-};
-
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+const json = (body: unknown, status = 200, corsHeaders: Record<string, string> = {}) => new Response(JSON.stringify(body), {
   status,
-  headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+  headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
 });
 
 Deno.serve(async (request) => {
+  const origin = request.headers.get('Origin') || '';
+  const trustedOrigin = /^https:\/\/(streamdesk\.help|www\.streamdesk\.help|kenstreamingpro\.vercel\.app)$/.test(origin)
+    || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  const corsHeaders: Record<string, string> = {
+    ...(trustedOrigin ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {}),
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS'
+  };
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (request.method !== 'POST') return json({ error: 'Método no permitido.' }, 405);
+  if (request.method !== 'POST') return json({ error: 'Método no permitido.' }, 405, corsHeaders);
 
   const authorization = request.headers.get('Authorization');
-  if (!authorization) return json({ error: 'Inicia sesión para sincronizar licencias.' }, 401);
+  if (!authorization) return json({ error: 'Inicia sesión para sincronizar licencias.' }, 401, corsHeaders);
 
   const url = Deno.env.get('SUPABASE_URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !anonKey || !serviceRoleKey) return json({ error: 'Falta configuración segura de Supabase.' }, 500);
+  if (!url || !anonKey || !serviceRoleKey) return json({ error: 'Falta configuración segura de Supabase.' }, 500, corsHeaders);
 
   const caller = createClient(url, anonKey, {
     global: { headers: { Authorization: authorization } },
@@ -32,7 +34,7 @@ Deno.serve(async (request) => {
   });
 
   const { data: userData, error: authError } = await caller.auth.getUser();
-  if (authError || !userData.user) return json({ error: 'La sesión no es válida.' }, 401);
+  if (authError || !userData.user) return json({ error: 'La sesión no es válida.' }, 401, corsHeaders);
   const owner = userData.user;
 
   const { data: adminAccess, error: adminAccessError } = await admin
@@ -40,29 +42,37 @@ Deno.serve(async (request) => {
     .select('user_id')
     .eq('user_id', owner.id)
     .maybeSingle();
-  if (adminAccessError) return json({ error: 'No se pudo verificar el acceso de administrador.' }, 500);
-  if (!adminAccess) return json({ error: 'Esta cuenta no está autorizada para administrar licencias.' }, 403);
+  if (adminAccessError) return json({ error: 'No se pudo verificar el acceso de administrador.' }, 500, corsHeaders);
+  if (!adminAccess) return json({ error: 'Esta cuenta no está autorizada para administrar licencias.' }, 403, corsHeaders);
 
   if (owner.app_metadata?.kenstore_owner_id) {
-    return json({ error: 'Esta función está reservada al usuario dueño del Panel Admin.' }, 403);
+    return json({ error: 'Esta función está reservada al usuario dueño del Panel Admin.' }, 403, corsHeaders);
   }
 
-  const { data: workspace, error: workspaceError } = await admin
-    .from('kenstore_workspace_state')
-    .select('payload')
-    .eq('owner_id', owner.id)
-    .eq('namespace', 'admin')
-    .maybeSingle();
-  if (workspaceError) return json({ error: 'No se pudo leer el panel administrador.' }, 500);
-  if (!workspace) return json({ error: 'Inicia sesión primero en Panel Admin y guarda su estado.' }, 409);
-
-  const accounts = Array.isArray(workspace.payload?.accounts) ? workspace.payload.accounts : [];
-  const settings = workspace.payload?.settings || {};
+  let submitted: unknown;
+  try { submitted = await request.json(); }
+  catch { return json({ error: 'Solicitud no válida.' }, 400, corsHeaders); }
+  const input = submitted && typeof submitted === 'object' ? submitted as Record<string, unknown> : {};
+  if (!Array.isArray(input.accounts) || input.accounts.length > 2000) {
+    return json({ error: 'La lista de cuentas no es válida.' }, 400, corsHeaders);
+  }
+  const accounts = input.accounts as Array<Record<string, unknown>>;
+  const validAccounts = accounts.every((account) => {
+    if (!account || typeof account !== 'object') return false;
+    const id = String(account.id || '').trim();
+    const email = String(account.email || '').trim();
+    const password = String(account.password || '');
+    return id.length > 0 && id.length <= 128
+      && email.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      && password.length > 0 && password.length <= 128;
+  });
+  if (!validAccounts) return json({ error: 'Hay una cuenta incompleta. No se aplicaron cambios.' }, 400, corsHeaders);
+  const settings = input.settings && typeof input.settings === 'object' ? input.settings as Record<string, unknown> : {};
   const { data: licenses, error: licensesError } = await admin
     .from('kenstore_licenses')
     .select('user_id, account_id, password_version')
     .eq('owner_id', owner.id);
-  if (licensesError) return json({ error: 'No se pudieron leer las licencias existentes.' }, 500);
+  if (licensesError) return json({ error: 'No se pudieron leer las licencias existentes.' }, 500, corsHeaders);
 
   const byAccount = new Map((licenses || []).map((license) => [String(license.account_id), license]));
   const activeAccountIds = new Set<string>();
@@ -73,11 +83,11 @@ Deno.serve(async (request) => {
       const accountId = String(account?.id || '').trim();
       const email = String(account?.email || '').trim().toLowerCase();
       const password = String(account?.password || '');
-      if (!accountId || !email || !password) continue;
+      if (!accountId || accountId.length > 128 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320 || !password || password.length > 128) continue;
 
       activeAccountIds.add(accountId);
       const oldLicense = byAccount.get(accountId);
-      const passwordVersion = Number(account.passwordVersion || account.createdAt || 0);
+      const passwordVersion = Number.isSafeInteger(Number(account.passwordVersion || account.createdAt)) ? Number(account.passwordVersion || account.createdAt) : 0;
       let authUserId = oldLicense?.user_id as string | undefined;
 
       if (authUserId) {
@@ -86,7 +96,7 @@ Deno.serve(async (request) => {
         else {
           const metadata = existingUser.user.app_metadata || {};
           if (metadata.kenstore_owner_id !== owner.id || metadata.kenstore_account_id !== accountId) {
-            return json({ error: `La cuenta ${email} ya está vinculada a otro panel.` }, 409);
+            return json({ error: 'Una cuenta ya está vinculada a otro panel.' }, 409, corsHeaders);
           }
           const updates: Record<string, unknown> = {
             email,
@@ -96,7 +106,7 @@ Deno.serve(async (request) => {
           };
           if (Number(oldLicense?.password_version || 0) !== passwordVersion) updates.password = password;
           const { error: updateError } = await admin.auth.admin.updateUserById(authUserId, updates);
-          if (updateError) return json({ error: `No se pudo actualizar la cuenta ${email}.` }, 409);
+          if (updateError) return json({ error: 'No se pudo actualizar una cuenta.' }, 409, corsHeaders);
         }
       }
 
@@ -108,7 +118,7 @@ Deno.serve(async (request) => {
           user_metadata: { name: String(account.name || '') },
           app_metadata: { kenstore_owner_id: owner.id, kenstore_account_id: accountId }
         });
-        if (createError || !created.user) return json({ error: `No se pudo crear la cuenta ${email}. Revisa si el correo ya está registrado.` }, 409);
+        if (createError || !created.user) return json({ error: 'No se pudo crear una cuenta. Comprueba si el correo ya existe.' }, 409, corsHeaders);
         authUserId = created.user.id;
       }
 
@@ -133,7 +143,7 @@ Deno.serve(async (request) => {
         },
         updated_at: new Date().toISOString()
       }, { onConflict: 'user_id' });
-      if (upsertError) return json({ error: `No se pudo guardar la licencia ${email}.` }, 500);
+      if (upsertError) return json({ error: 'No se pudo guardar una licencia.' }, 500, corsHeaders);
       synced++;
     }
 
@@ -143,12 +153,12 @@ Deno.serve(async (request) => {
         .update({ suspended: true, updated_at: new Date().toISOString() })
         .eq('owner_id', owner.id)
         .eq('account_id', license.account_id);
-      if (error) return json({ error: 'No se pudo suspender una licencia retirada del panel.' }, 500);
+      if (error) return json({ error: 'No se pudo suspender una licencia retirada del panel.' }, 500, corsHeaders);
     }
   } catch (error) {
     console.error('Error sincronizando licencias:', error);
-    return json({ error: 'Ocurrió un error al sincronizar las licencias.' }, 500);
+    return json({ error: 'Ocurrió un error al sincronizar las licencias.' }, 500, corsHeaders);
   }
 
-  return json({ ok: true, synced });
+  return json({ ok: true, synced }, 200, corsHeaders);
 });

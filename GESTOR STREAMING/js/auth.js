@@ -3,6 +3,10 @@
 (function () {
   const ADM_STORAGE_KEY = 'kenstore-adm-v1';
   const SESSION_KEY = 'kenstore-active-session-v1';
+  try {
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem('sb-fcwzeewlhxzuagqgvtuz-auth-token');
+  } catch {}
 
   const PLAN_NAMES = {
     demo: 'Demo',
@@ -29,7 +33,7 @@
 
   function readSession() {
     try {
-      const raw = localStorage.getItem(SESSION_KEY);
+      const raw = sessionStorage.getItem(SESSION_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -41,12 +45,12 @@
       accountId: acc.id,
       authUserId,
     };
-    localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(payload));
   }
 
   function clearSession() {
     try {
-      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
     } catch {}
   }
 

@@ -12,7 +12,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="css/login.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" integrity="sha384-V+KTTH5qFQ2FKXkwDJbJkd5KhuoOBeWMCGwL6IS/ahG129RyLqS6OGJVfo2DPCyJ" crossorigin="anonymous"></script>
+  <script src="js/vault.js"></script>
   <script src="js/supabase-cloud.js"></script>
   <script src="js/auth.js"></script>
 </head>
@@ -46,60 +47,6 @@
     </section>
   </main>
 
-  <script>
-    'use strict';
-    (function () {
-      const params = new URLSearchParams(location.search);
-      const nextUrl = params.get('next') || 'dashboard.html';
-      const reason = params.get('reason');
-      const banner = document.getElementById('statusBanner');
-      const form = document.getElementById('loginForm');
-      const passInput = document.getElementById('passwordInput');
-      const togglePass = document.getElementById('togglePass');
-
-      // Si ya tiene sesión (activa o bloqueada), entrar directo al panel
-      if (window.kenAuth?.validateSession(false)) {
-        location.replace(nextUrl);
-        return;
-      }
-
-      function showBanner(type, html) {
-        banner.className = 'alert ' + (type === 'warn' ? 'alert-warn' : 'alert-bad');
-        banner.innerHTML = html;
-        banner.hidden = false;
-      }
-
-      const reasonMessages = {
-        deleted: 'Tu cuenta ya no se encuentra activa en el sistema.'
-      };
-      if (reason && reasonMessages[reason]) {
-        showBanner('bad', '<span>' + reasonMessages[reason] + '</span>');
-      }
-
-      togglePass.addEventListener('click', () => {
-        const show = passInput.type === 'password';
-        passInput.type = show ? 'text' : 'password';
-        togglePass.textContent = show ? '🙈' : '👁️';
-      });
-
-      form.addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        banner.hidden = true;
-        const email = document.getElementById('emailInput').value;
-        const password = passInput.value;
-        const res = await window.kenAuth.loginWithCredentials(email, password);
-
-        if (res.ok) {
-          location.replace(nextUrl);
-          return;
-        }
-
-        const message = res.reason === 'license-unavailable'
-          ? 'No se pudo validar tu cuenta en este momento. Inténtalo de nuevo.'
-          : 'Correo o contraseña incorrectos. Verifica los datos ingresados.';
-        showBanner('bad', '<span>' + message + '</span>');
-      });
-    })();
-  </script>
+  <script src="js/login.js"></script>
 </body>
 </html>

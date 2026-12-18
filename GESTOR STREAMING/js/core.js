@@ -2,6 +2,16 @@
 window.pageRenderers = window.pageRenderers || {};
 const $=s=>document.querySelector(s);
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.addEventListener('error',event=>{
+ const image=event.target;
+ if(!(image instanceof HTMLImageElement))return;
+ if(image.hasAttribute('data-hide-on-error'))image.hidden=true;
+ if(image.hasAttribute('data-remove-on-error'))image.remove();
+},true);
+document.addEventListener('load',event=>{
+ const image=event.target;
+ if(image instanceof HTMLImageElement&&image.hasAttribute('data-remove-if-small')&&image.naturalWidth<=16)image.remove();
+},true);
 const uid=()=>crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const normText=v=>(v??'').toString().normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const DAY=86400000;
@@ -98,7 +108,7 @@ function paymentImage(method, customLogo){
   return '<img class="payment-method-image" alt="" src="data:image/svg+xml,'+encodeURIComponent(svg)+'">';
  }
  const logo=paymentLogos.get(method);
- return logo?'<img class="payment-method-image" alt="" referrerpolicy="no-referrer" src="'+e(logo)+'" onerror="this.hidden=true">':'';
+ return logo?'<img class="payment-method-image" alt="" referrerpolicy="no-referrer" data-hide-on-error src="'+e(logo)+'">':'';
 }
 function providerPaymentBadge(p){
  const {method,detail}=providerPayment(p);
@@ -576,7 +586,7 @@ function platformIcon(name,style=platformAppearance(name)){
  const isGoogleFallback=!!googleFavicon&&image===googleFavicon;
  const mark=platformPresets[preset]?.[0]||name.trim().split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase()||'TV';
  const color=catalogPlatforms().includes(name)?platformColor(name):(platformPresets[preset]?.[1]||'#324d7d');
- return '<span class="platform-icon" style="--platform-color:'+color+'" aria-hidden="true">'+e(mark)+(image?'<img alt="" loading="lazy" referrerpolicy="no-referrer" src="'+e(image)+'" onerror="this.remove()"'+(isGoogleFallback?' onload="if(this.naturalWidth<=16)this.remove()"':'')+'>':'')+'</span>';
+ return '<span class="platform-icon" style="--platform-color:'+color+'" aria-hidden="true">'+e(mark)+(image?'<img alt="" loading="lazy" referrerpolicy="no-referrer" data-remove-on-error'+(isGoogleFallback?' data-remove-if-small':'')+' src="'+e(image)+'">':'')+'</span>';
 }
 function platformBadge(name){
  return '<span class="badge badge-service" style="--platform-color:'+platformColor(name)+'" title="'+e(name)+'">'+e(name)+'</span>';
@@ -2296,6 +2306,11 @@ document.addEventListener('DOMContentLoaded',async()=>{
    render();
   }
  });
+ if(!window.kenCloud?.isReady?.()){
+  const main=$('#main');
+  if(main)main.innerHTML='<article class="card"><h2>Datos protegidos</h2><p>No se pudo iniciar la sincronización cifrada. No se muestran copias locales. Revisa tu sesión y vuelve a cargar.</p></article>';
+  return;
+ }
  try{await ensurePageModule(page)}catch(error){console.error(error);notify(error.message||'No se pudo cargar la sección')}
  updateHeaderClock();
  setInterval(()=>{
