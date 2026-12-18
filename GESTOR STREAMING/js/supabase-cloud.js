@@ -43,8 +43,9 @@
       utilities.insertBefore(indicator, utilities.querySelector('.header-clock'));
     }
     if (indicator) {
-      const labels = { synced: 'Guardado', pending: 'Guardando…', error: state === 'error' && value.includes('conflicto') ? 'Conflicto' : 'Error al guardar', idle: 'Nube' };
-      indicator.textContent = labels[state];
+      const labels = { synced: 'Guardado', pending: 'Guardando o esperando sincronización', error: value.includes('conflicto') ? 'Conflicto entre dispositivos' : 'Error al guardar', idle: 'Estado de sincronización' };
+      indicator.textContent = '';
+      indicator.setAttribute('aria-label', labels[state]);
       indicator.title = value;
       indicator.dataset.state = state;
     }
