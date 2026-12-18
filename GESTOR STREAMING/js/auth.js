@@ -531,7 +531,7 @@
     });
   }
 
-  const isLoginPage = /(^|\/)login\.html$/i.test(location.pathname);
+  const isLoginPage = /(^|\/)(?:login\.html|accesos(?:\.html)?)$/i.test(location.pathname);
   let readiness = Promise.resolve(activeAccount);
 
   async function refreshSessionFromCloud() {
