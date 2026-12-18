@@ -1740,20 +1740,25 @@ body.mobile-menu-open{overflow:hidden}
 }
 @media(max-width:760px){
  .mobile-menu-toggle[aria-expanded="true"]+nav{
-  display:flex;flex-direction:column;align-items:stretch;gap:14px;
-  background:linear-gradient(165deg,#1d3566 0%,#14264c 46%,#0e1a35 100%);
-  color:#f5f8ff;padding:calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+  inset:0 auto 0 0;width:min(238px,82vw);max-width:82vw;height:100vh;height:100dvh;
+  display:flex;flex-direction:column;align-items:stretch;gap:10px;
+  padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  border:0;border-right:1px solid #d7e1f0;border-radius:0;
+  background:#f8faff;color:#172846;box-shadow:10px 0 32px #09152c33;z-index:80;
  }
- aside nav .drawer-heading{padding:8px 0 16px;border-bottom:1px solid #ffffff24;background:transparent}
- aside nav .drawer-brand .brand-label{color:#f5f8ff;font-size:18px}
- aside nav .drawer-close{background:#ffffff17;color:#fff;border:1px solid #ffffff2a}
- aside nav .nav-items{display:grid;flex:none;gap:9px;padding:4px 0 8px}
- aside nav button{width:100%;min-height:54px;padding:8px 12px;gap:13px;border-radius:13px;color:#e3ebfb;font-size:16px;font-weight:650}
- aside nav button.active{background:linear-gradient(135deg,#4a7bf2,#2c55c9);color:#fff;box-shadow:0 5px 14px #07163466,inset 0 0 0 1px #ffffff35}
- aside nav .nav-icon{width:36px;height:36px;border:1px solid #ffffff22;border-radius:11px}
- aside nav .auth-user-box{margin:auto 0 0;padding:14px;background:#ffffff0d;border-color:#ffffff25;gap:10px}
- aside nav .auth-user-info strong{color:#fff;font-size:14px}
- aside nav .auth-user-info small{color:#c4d3f0;font-size:12px}
- aside nav .auth-logout-btn{min-height:44px;background:#ffffff18;color:#fff;font-size:14px}
+ .mobile-menu-toggle[aria-expanded="true"]~.drawer-backdrop{
+  display:block;position:fixed;inset:0;background:#0a1730a6;backdrop-filter:blur(2px);z-index:70;touch-action:auto;
+ }
+ aside nav .drawer-heading{position:sticky;top:0;z-index:1;padding:8px 0 12px;border-bottom:1px solid #dbe4f1;background:#f8faff}
+ aside nav .drawer-brand .brand-label{color:#172846;font-size:17px}
+ aside nav .drawer-close{background:#edf2fb;color:#203a65;border:1px solid #d9e3f2}
+ aside nav .nav-items{display:grid;flex:none;gap:5px;padding:4px 0 8px}
+ aside nav button{width:100%;min-height:47px;padding:7px 9px;gap:9px;border-radius:11px;color:#203653;font-size:14px;font-weight:650}
+ aside nav button.active{background:#e6efff;color:#173f9b;box-shadow:inset 3px 0 #315dd6}
+ aside nav .nav-icon{width:29px;height:29px;border:1px solid #d9e3f2;border-radius:9px}
+ aside nav .auth-user-box{margin:auto 0 0;padding:10px;background:#eef3fc;border-color:#d9e3f2;gap:8px}
+ aside nav .auth-user-info strong{color:#172846;font-size:13px}
+ aside nav .auth-user-info small{color:#50627f;font-size:11px}
+ aside nav .auth-logout-btn{min-height:40px;background:#e3eaf6;color:#203a65;font-size:13px}
  aside nav .auth-logout-btn:hover{background:#dc3545;color:#fff}
 }
