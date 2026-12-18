@@ -54,11 +54,11 @@
     const file = location.pathname.split('/').pop() || 'dashboard.html';
     const params = new URLSearchParams();
     if (reason) params.set('reason', reason);
-    if (file && file !== 'login.html' && file !== 'index.html') {
+    if (file && file !== 'login.html' && file !== 'index.html' && file !== 'accesos' && file !== 'accesos.html') {
       params.set('next', file + location.search);
     }
     const qs = params.toString();
-    location.replace('login.html' + (qs ? '?' + qs : ''));
+    location.replace('/GESTOR%20STREAMING/login.html' + (qs ? '?' + qs : ''));
   }
 
   function evaluateAccount(acc) {
